@@ -252,6 +252,7 @@
         const t = totals(itemsFor(d, d.date), d.date);
         return { t, burned: d.done ? t.kcal : 0 };
     }
+    const kcalText = (t) => `≈ ${Math.round(t.kcal)}`;
 
     // Desglose "comido − gasto base − entrenamiento" de un día (Comidas e Inicio diario).
     function dayBalanceHtml(date, eaten, knownCount, done, trainingKcal) {
@@ -293,7 +294,7 @@
                 <div><b>≈ ${Math.round(burned)}</b><span>kcal entrenando</span></div>
                 <div><b>${eaten || '—'}</b><span>kcal comidas</span></div>
                 <div><b>${mealsN ? `${protein}/${mealsN}` : '—'}</b><span>comidas con proteína</span></div>
-                <div><b>${water}</b><span>vasos de agua</span></div>
+                ${waterTileHtml(days, water)}
             </div>`;
         if (single) {
             const d = days[0];
@@ -310,6 +311,21 @@
             </div>`;
     }
 
+    // Día al que suma/resta el cuadro de agua: el día visto, o hoy si está en el período.
+    function waterTarget(days) {
+        if (view === 'day') return days[0].date;
+        const today = todayIso();
+        return days.some((d) => d.date === today) ? today : null;
+    }
+
+    function waterTileHtml(days, water) {
+        const date = waterTarget(days);
+        if (!date) return `<div><b>${water}</b><span>vasos de agua</span></div>`;
+        const hint = view === 'day' ? '' : ' (hoy)';
+        return `<button type="button" class="stat-tap" data-water-tap="${date}" title="Tocá para sumar un vaso${hint}, dos veces para restar" aria-label="Vasos de agua: ${water}. Tocá para sumar uno${hint}, dos veces para restar">
+                    <b>${water}</b><span>vasos de agua 💧</span></button>`;
+    }
+
     function weekRowsHtml(days, today) {
         return days.map((d) => {
             const r = routineBy(routineKeyFor(d, d.date));
@@ -319,9 +335,9 @@
             <div class="wd-row kind-${r.kind} ${d.date === today ? 'is-today' : ''} ${d.date > today ? 'is-future' : ''}">
                 <button type="button" class="wd-main" data-open="${d.date}" title="Ver el día">
                     <span class="wd-day">${cap(wd)} <small>${fmtShort(d.date)}</small></span>
-                    <span class="wd-routine">${esc(r.name)}${d.done ? ` · ${d.minutes || Math.round(t.minutes)} min` : ''}</span>
+                    <span class="wd-routine">${esc(r.name)}${d.done ? ` · ${d.minutes || Math.round(t.minutes)} min · ${kcalText(t)} kcal` : ''}</span>
                     <span class="wd-icons">
-                        <span title="Comidas registradas" class="${d.meals.count ? '' : 'off'}">🍽 ${d.meals.count}${d.meals.kcal_known ? ` · ${d.meals.kcal}` : ''}</span>
+                        <span title="Kcal comidas" class="${d.meals.count ? '' : 'off'}">🍽 ${d.meals.kcal_known ? d.meals.kcal : '—'}</span>
                         <span title="Vasos de agua" class="${d.water ? '' : 'off'}">💧 ${d.water}</span>
                     </span>
                 </button>
@@ -353,14 +369,10 @@
         const logged = items.map((it) => [it, loggedText(it)]).filter(([, txt]) => txt);
         return `
             <div class="dd-head kind-${r.kind}">
-                <div><b>${esc(r.name)}</b><span class="muted">${d.done ? `Completada · ${d.minutes || Math.round(dayStats(d).t.minutes)} min` : 'Sin completar'}</span></div>
+                <div><b>${esc(r.name)}</b><span class="muted">${d.done ? `Completada · ${d.minutes || Math.round(dayStats(d).t.minutes)} min · ${kcalText(dayStats(d).t)} kcal` : 'Sin completar'}</span></div>
                 <label class="check"><input type="checkbox" data-date="${d.date}" class="track-done" ${d.done ? 'checked' : ''} aria-label="Sesión completada"></label>
             </div>
-            ${logged.length ? `<ul class="dd-logged">${logged.map(([it, txt]) => `<li><span>${esc(it.name)}</span><b>${esc(txt)}</b></li>`).join('')}</ul>` : ''}
-            <div class="dd-actions">
-                <button type="button" class="btn-ghost" data-open="${d.date}">Ver entrenamiento</button>
-                <button type="button" class="btn-ghost" data-open-food="${d.date}">Ver comidas</button>
-            </div>`;
+            ${logged.length ? `<ul class="dd-logged">${logged.map(([it, txt]) => `<li><span>${esc(it.name)}</span><b>${esc(txt)}</b></li>`).join('')}</ul>` : ''}`;
     }
 
     function renderWeek() {
@@ -389,6 +401,32 @@
         selectAnchor(anchor);
     }
 
+    // Cuadro de agua del resumen: un toque suma un vaso, dos toques seguidos restan uno.
+    // El primer toque espera un instante por si llega el segundo.
+    const WATER_DOUBLE_TAP_MS = 320;
+    let waterTap = null;
+    function changeWater(date, delta) {
+        const d = week && week.days.find((x) => x.date === date);
+        const current = d ? d.water : 0;
+        const next = Math.max(0, current + delta);
+        if (next === current) return;
+        if (d) { d.water = next; renderWeek(); }
+        saveSession(date, { water: next }, `Agua: ${next} ${next === 1 ? 'vaso' : 'vasos'}`);
+    }
+    $('#week-summary').addEventListener('click', (e) => {
+        const tile = e.target.closest('[data-water-tap]');
+        if (!tile) return;
+        const date = tile.dataset.waterTap;
+        if (waterTap && waterTap.date === date) {
+            clearTimeout(waterTap.timer);
+            waterTap = null;
+            changeWater(date, -1);
+            return;
+        }
+        if (waterTap) { clearTimeout(waterTap.timer); changeWater(waterTap.date, 1); }
+        waterTap = { date, timer: setTimeout(() => { waterTap = null; changeWater(date, 1); }, WATER_DOUBLE_TAP_MS) };
+    });
+
     const step = (dir) => (view === 'day' ? addDays(anchor, dir) : view === 'week' ? addDays(mondayOf(anchor), 7 * dir) : addMonths(anchor, dir));
     $('#week-prev').addEventListener('click', () => selectAnchor(step(-1)));
     $('#week-next').addEventListener('click', () => selectAnchor(step(1)));
@@ -404,8 +442,6 @@
     $('#week-days').addEventListener('click', (e) => {
         const dayCell = e.target.closest('[data-open-day]');
         if (dayCell) { view = 'day'; anchor = dayCell.dataset.openDay; setView('day'); return; }
-        const food = e.target.closest('[data-open-food]');
-        if (food) return openDay(food.dataset.openFood, 'comidas');
         const btn = e.target.closest('[data-open]');
         if (btn) openDay(btn.dataset.open, 'entrenamiento');
     });

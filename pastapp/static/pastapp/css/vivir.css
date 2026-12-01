@@ -321,6 +321,12 @@ body.sheet-open { overflow: hidden; }
 .stats-grid b { display: block; font-size: 1.15rem; }
 .stats-grid b.ok { color: var(--success); }
 .stats-grid span { color: var(--muted); font-size: 0.72rem; }
+.stats-grid .stat-tap {
+    background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.25); border-radius: 12px;
+    padding: 0.55rem 0.25rem; color: inherit; font: inherit; cursor: pointer;
+    touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.stats-grid .stat-tap:active { background: rgba(56,189,248,.18); }
 .balance {
     display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 0.75rem; align-items: baseline;
     background: rgba(255,255,255,.04); border-radius: 12px; padding: 0.6rem 0.75rem;
@@ -436,8 +442,6 @@ button.ex-row:hover .ex-name { color: #c7d2fe; }
 .dd-logged li { display: flex; justify-content: space-between; gap: 0.5rem; }
 .dd-logged li span { color: var(--muted); }
 .dd-logged li b { color: var(--success); white-space: nowrap; }
-.dd-actions { display: flex; gap: 0.5rem; }
-.dd-actions .btn-ghost { flex: 1; }
 
 .fab {
     position: fixed; right: max(1rem, calc(50% - 264px)); bottom: 1.25rem; z-index: 30;
