@@ -26,6 +26,7 @@ urlpatterns = [
     path('flexiones/signup', views.flexiones_signup, name='flexiones_signup'),
     path('flexiones/logout', views.flexiones_logout, name='flexiones_logout'),
     path('vivir', views.vivir, name='vivir'),
+    path('vivir/mcp/autorizar', views.vivir_mcp_authorize, name='vivir_mcp_authorize'),
     path('vivir/api/data', views.vivir_data, name='vivir_data'),
     path('vivir/api/day', views.vivir_day, name='vivir_day'),
     path('vivir/api/week', views.vivir_week, name='vivir_week'),

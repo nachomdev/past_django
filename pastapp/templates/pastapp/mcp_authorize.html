@@ -1,0 +1,57 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conectar - Vivir</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'pastapp/css/auth.css' %}?v=2">
+    <style>
+        .consent-list { margin: 0.25rem 0 0.5rem 1.1rem; line-height: 1.6; color: rgba(255, 255, 255, 0.85); }
+        .consent-who { text-align: center; color: rgba(255, 255, 255, 0.7); font-size: 0.9rem; }
+        .consent-actions { display: flex; flex-direction: column; gap: 0.6rem; }
+        .deny-btn { background: transparent; border: 1px solid rgba(255, 255, 255, 0.25); color: inherit; }
+    </style>
+</head>
+
+<body>
+    <div class="auth-container">
+        <div class="auth-header">
+            <h1>Vivir</h1>
+            <p>Entrenamiento, comidas y peso, día a día</p>
+        </div>
+
+        {% if error %}
+        <div class="auth-card">
+            <h2 style="font-size: 1.3rem; font-weight: 700; text-align: center;">No se pudo conectar</h2>
+            <div class="error-message">{{ error }}</div>
+        </div>
+        {% else %}
+        <form class="auth-card" method="POST" action="{% url 'vivir_mcp_authorize' %}">
+            {% csrf_token %}
+            <input type="hidden" name="req" value="{{ req }}">
+            <h2 style="font-size: 1.3rem; font-weight: 700; text-align: center; margin-bottom: 0.25rem;">
+                ¿Conectar {{ client_name|default:"esta aplicación" }}?
+            </h2>
+            <p class="consent-who">Vas a darle acceso a tu cuenta <strong>{{ user.username }}</strong> de Vivir.</p>
+            <div>
+                Va a poder:
+                <ul class="consent-list">
+                    <li>Ver tus entrenamientos, comidas, agua y peso.</li>
+                    <li>Anotar entrenamientos, comidas y pesos.</li>
+                </ul>
+            </div>
+            <div class="consent-actions">
+                <button type="submit" name="action" value="allow" class="submit-btn">Permitir</button>
+                <button type="submit" name="action" value="deny" class="submit-btn deny-btn">Cancelar</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</body>
+
+</html>

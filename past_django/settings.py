@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -132,4 +133,20 @@ STORAGES = {
     "staticfiles": {
         "BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
     },
+}
+
+# ---------------------------------------------------------------------------
+# Servidor MCP de Vivir (pastapp/vivir_mcp, servido por past_django/asgi.py).
+# MCP_BASE_URL = URL pública del sitio: emisor OAuth y base de /mcp. claude.ai exige HTTPS.
+# ---------------------------------------------------------------------------
+MCP_BASE_URL = os.environ.get('MCP_BASE_URL', 'https://basurero.com.ar')
+# Zona horaria del usuario para "hoy" en las tools (el sitio guarda en UTC).
+VIVIR_TIME_ZONE = 'America/Argentina/Buenos_Aires'
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'simple': {'format': '{asctime} {levelname} {name}: {message}', 'style': '{'}},
+    'handlers': {'console': {'class': 'logging.StreamHandler', 'formatter': 'simple'}},
+    'loggers': {'pastapp.mcp': {'handlers': ['console'], 'level': 'INFO', 'propagate': False}},
 }

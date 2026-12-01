@@ -128,3 +128,85 @@ class VivirMeal(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.date} {self.meal_type}: {self.description}"
+
+
+# ---------------------------------------------------------------------------
+# Servidor MCP de Vivir (pastapp/vivir_mcp): OAuth propio y registro de accesos.
+# Los códigos y tokens se guardan hasheados (sha256); el valor real solo lo ve el cliente.
+# ---------------------------------------------------------------------------
+
+class McpClient(models.Model):
+    """Cliente OAuth registrado por registro dinámico (RFC 7591), por ejemplo claude.ai."""
+    client_id = models.CharField(max_length=100, unique=True)
+    name = models.CharField(max_length=200, blank=True)
+    info = models.JSONField()  # OAuthClientInformationFull serializado
+    created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name or 'Cliente MCP'} ({self.client_id})"
+
+
+class McpAuthCode(models.Model):
+    """Código de autorización de un solo uso, emitido cuando el usuario acepta conectar."""
+    code_hash = models.CharField(max_length=64, unique=True)
+    client_id = models.CharField(max_length=100)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    redirect_uri = models.TextField()
+    redirect_uri_provided_explicitly = models.BooleanField(default=True)
+    code_challenge = models.CharField(max_length=200)
+    scopes = models.JSONField(default=list)
+    resource = models.TextField(blank=True)
+    expires_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"Código {self.client_id} → {self.user.username}"
+
+
+class McpToken(models.Model):
+    """Token de acceso o de refresco. grant agrupa el par emitido juntos (para revocar ambos)."""
+    KINDS = [('access', 'Acceso'), ('refresh', 'Refresco')]
+    token_hash = models.CharField(max_length=64, unique=True)
+    kind = models.CharField(max_length=10, choices=KINDS)
+    grant = models.CharField(max_length=40, db_index=True)
+    client_id = models.CharField(max_length=100)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    scopes = models.JSONField(default=list)
+    resource = models.TextField(blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.client_id} → {self.user.username}"
+
+
+class McpAccessLog(models.Model):
+    """Registro de accesos al servidor MCP: autorizaciones, tokens, llamadas a tools y rechazos."""
+    EVENTS = [
+        ('register', 'Registro de cliente'),
+        ('authorize', 'Pedido de autorización'),
+        ('consent', 'Autorización aceptada'),
+        ('denied', 'Autorización rechazada'),
+        ('token', 'Token emitido'),
+        ('refresh', 'Token renovado'),
+        ('revoke', 'Token revocado'),
+        ('tool', 'Llamada a tool'),
+        ('rejected', 'Pedido rechazado'),
+    ]
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+    event = models.CharField(max_length=20, choices=EVENTS)
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    client_id = models.CharField(max_length=100, blank=True)
+    tool = models.CharField(max_length=50, blank=True)
+    arguments = models.JSONField(null=True, blank=True)
+    ok = models.BooleanField(default=True)
+    detail = models.TextField(blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True)
+    duration_ms = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created']
+
+    def __str__(self):
+        who = self.user.username if self.user else '-'
+        return f"{self.created:%Y-%m-%d %H:%M:%S} {self.event} {self.tool} {who} {'OK' if self.ok else 'ERROR'}"

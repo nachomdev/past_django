@@ -1,10 +1,12 @@
 import json
+import secrets
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from django.shortcuts import render, redirect
-from django.http import JsonResponse
+from django.http import HttpResponseRedirect, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from datetime import datetime, timedelta
-from .models import Verb, PlayLog, PushUpLog, PushUpGoal, VivirPlan, VivirSession, VivirBodyWeight, VivirExercise, VivirMeal, VivirFood
+from .models import Verb, PlayLog, PushUpLog, PushUpGoal, VivirPlan, VivirSession, VivirBodyWeight, VivirExercise, VivirMeal, VivirFood, McpAuthCode
 from decimal import Decimal, InvalidOperation
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib.auth import authenticate, login, logout
@@ -1013,3 +1015,52 @@ def vivir_weight_delete(request, log_id):
     if not deleted:
         return JsonResponse({'error': 'Registro no encontrado'}, status=404)
     return JsonResponse({'status': 'ok'})
+
+
+# ---------------------------------------------------------------------------
+# MCP de Vivir: pantalla de consentimiento OAuth. El servidor MCP (pastapp/vivir_mcp)
+# redirige acá con el pedido firmado; si el usuario acepta se crea el código de
+# autorización y se vuelve al redirect_uri del cliente (p. ej. claude.ai).
+# ---------------------------------------------------------------------------
+
+class _ClientRedirect(HttpResponseRedirect):
+    # redirect_uri ya validado contra el registro del cliente; se permiten esquemas propios de apps.
+    allowed_schemes = ['https', 'http', 'claude', 'vscode', 'cursor']
+
+
+def _with_query(url, params):
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True) + [(k, v) for k, v in params.items() if v is not None]
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
+@login_required(login_url='flexiones_login')
+def vivir_mcp_authorize(request):
+    from .vivir_mcp.common import CODE_TTL, client_ip, load_authorize_request, log_event, token_hash
+
+    req = request.POST.get('req') if request.method == 'POST' else request.GET.get('req')
+    data = load_authorize_request(req)
+    if data is None:
+        return render(request, 'pastapp/mcp_authorize.html',
+                      {'error': 'El pedido de conexión venció o no es válido. Volvé a conectar desde Claude.'}, status=400)
+    if request.method != 'POST':
+        return render(request, 'pastapp/mcp_authorize.html', {'req': req, 'client_name': data.get('client_name')})
+
+    who = {'user': request.user, 'client_id': data['client_id'], 'detail': data.get('client_name', ''),
+           'ip': client_ip(request.headers, request.META.get('REMOTE_ADDR')),
+           'user_agent': request.headers.get('user-agent', '')[:255]}
+    if request.POST.get('action') == 'allow':
+        code = secrets.token_urlsafe(32)
+        McpAuthCode.objects.create(
+            code_hash=token_hash(code), client_id=data['client_id'], user=request.user,
+            redirect_uri=data['redirect_uri'], redirect_uri_provided_explicitly=data['explicit'],
+            code_challenge=data['code_challenge'], scopes=data['scopes'], resource=data['resource'],
+            expires_at=timezone.now() + timedelta(seconds=CODE_TTL),
+        )
+        McpAuthCode.objects.filter(expires_at__lt=timezone.now()).delete()
+        log_event('consent', **who)
+        params = {'code': code, 'state': data.get('state')}
+    else:
+        log_event('denied', ok=False, **who)
+        params = {'error': 'access_denied', 'error_description': 'El usuario no autorizó el acceso', 'state': data.get('state')}
+    return _ClientRedirect(_with_query(data['redirect_uri'], params))

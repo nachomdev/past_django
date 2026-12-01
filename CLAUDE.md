@@ -8,16 +8,19 @@ A personal Django 4.2 site (deployed at basurero.com.ar) hosting a collection of
 
 ## Commands
 
-The virtualenv lives one level up, outside this repo (`../venv`). On Windows:
+The virtualenvs live one level up, outside this repo. Use `../venv311` (Python 3.11, same as the server; needed by the `mcp` SDK). `../venv` is the old Python 3.9 one and can't import the MCP server. On Windows:
 
 ```bash
-../venv/Scripts/python manage.py runserver
+../venv311/Scripts/python manage.py runserver                     # Django only
+../venv311/Scripts/python -m uvicorn past_django.asgi:application --port 8011   # Django + MCP (what production should run)
 ```
+
+Set `MCP_BASE_URL` (public origin, e.g. `http://127.0.0.1:8011` locally) when running the ASGI app; it defaults to `https://basurero.com.ar`.
 
 - Apply migrations: `python manage.py migrate`
 - Create migration after model changes: `python manage.py makemigrations pastapp`
 - Load verb data: `python manage.py loaddata pastapp_data_utf8.json` (`pastapp_data_linux.json` is the same data dumped on the server)
-- Tests: `python manage.py test pastapp` (single test: `python manage.py test pastapp.tests.SomeTestCase.test_method`). `pastapp/tests.py` covers only Vivir; tests override `STORAGES` because the manifest static storage fails without `collectstatic`.
+- Tests: `python manage.py test pastapp` (single test: `python manage.py test pastapp.tests.SomeTestCase.test_method`). `pastapp/tests.py` covers the Vivir app, `pastapp/tests_mcp.py` the MCP server (services, consent view, and a full OAuth + tools flow against the ASGI app with Starlette's TestClient). Tests override `STORAGES` because the manifest static storage fails without `collectstatic`.
 - Production static files: `python manage.py collectstatic` (writes to `/var/www/basurero.com.ar/static/`).
 
 `STORAGES` uses `ManifestStaticFilesStorage`, so with `DEBUG = False` any `{% static %}` reference to a file not yet collected raises an error — run `collectstatic` after adding or renaming static files.
@@ -32,6 +35,7 @@ Features and where their data lives:
 - **Dictations** (`/dictation...`): content is the hardcoded `DICTATIONS` list in `views.py` (not the DB). Adding a dictation = appending a dict with `id`, `title`, `text`, `hard_words`.
 - **Push-up tracker "flexiones"** (`/flexiones`): the only feature using Django auth (custom login/signup views, not `django.contrib.auth.views`). The page is a shell; `flexiones.js` drives it through JSON endpoints under `/flexiones/api/` backed by `PushUpLog` / `PushUpGoal`. The client sends its local date (`YYYY-MM-DD`) so totals follow the user's day, not server UTC.
 - **Vivir** (`/vivir`): workout routine (from a PDF plan) with tabs Inicio (Día / Semana / Mes views with arrows: sessions, meals, water, estimated kcal balance; a floating + button adds training, a meal or water; tapping a day opens it), Entrenamiento (day navigation, per-day routine choice, item add/remove, per-item log of sets/reps/kg or minutes/km/rpm, steps for walks), Comidas (meal search over `VIVIR_FOODS` + the user's own `VivirFood`, portions, water) and Pesos (body-weight log). Reuses the flexiones login (`flexiones_login` honors `?next=` and shows the "Vivir" brand when next is `/vivir`). Content is hardcoded in `views.py`: `VIVIR_EXERCISES` (catalog; `met` + `minutes` give kcal = (MET - 1) x 3.5 x kg / 200 x min (resting MET is already in the base burn; an item may carry a manual `kcal` that overrides it), kg = latest body weight on or before that date, default 70; `mode` = reps / cardio / free decides what the item logs), `VIVIR_ROUTINES` (items reference catalog names; no cycles or week-based variants), `VIVIR_WEEK_PLAN` (suggested routine per weekday) and `VIVIR_FOODS` (kcal per portion). User data: `VivirPlan` (profile: sex/birth year/height for the daily base burn: Mifflin-St Jeor x 1.2, else 26 kcal/kg), `VivirSession` (per date: done, minutes, `routine` key or blank = suggested, `items` JSON or null = routine defaults — logged sets live inside these items as `set_list` [{reps, kg}] (older items may have flat `sets`/`reps`/`kg`), cardio as km/rpm (walks log `steps` instead of rpm), and `per_rep` scales minutes with total reps — and water), `VivirExercise` / `VivirFood` (user's own catalog entries; a meal whose name isn't in `VIVIR_FOODS` is upserted into `VivirFood`), `VivirMeal` (kcal stored as total = per-portion x portions), `VivirBodyWeight` (one per date; re-posting a date replaces it). `vivir.js` resolves routines/items/kcal client-side and talks to `/vivir/api/` (`data` = profile/weights/own catalogs/last loads, `week` (`?span=month` for a month) and `day` = per-range data); same local-date convention as flexiones.
+- **Vivir MCP server** (`pastapp/vivir_mcp/`): remote MCP server for claude.ai custom connectors, built on the official `mcp` SDK (v2, where FastMCP is renamed `MCPServer`). `past_django/asgi.py` dispatches `/mcp`, `/authorize`, `/token`, `/register`, `/revoke` and `/.well-known/oauth-*` to the MCP Starlette app and everything else to Django (wrapped in `ASGIStaticFilesHandler` when DEBUG, like runserver). `server.py`: tools `log_workout`, `log_meal`, `log_weight`, `get_day`, `get_range` (Spanish params like `fecha`, `desde`, `hasta`), Streamable HTTP stateless + JSON responses, Host/Origin checks from `ALLOWED_HOSTS` + `MCP_BASE_URL`. `services.py`: plain-Django logic, a Python port of vivir.js's routine/kcal rules (keep them in sync). `oauth.py`: own OAuth 2.1 authorization server (dynamic client registration, PKCE, 1 h access + 90-day rotating refresh tokens, scope `vivir`, tokens bound to `MCP_BASE_URL/mcp`) storing `McpClient` / `McpAuthCode` / `McpToken` (sha256 hashes only). `/authorize` redirects to the Django view `vivir_mcp_authorize` (`/vivir/mcp/autorizar`, login + "Permitir/Cancelar"), which receives the request signed with `django.core.signing` and issues the code. `common.py` has no SDK imports so views can use it. Every access goes to `McpAccessLog` (registration, authorize, consent/denied, token/refresh/revoke, each tool call with args/result/IP/duration, and rejected 401/403/421 requests) and to the `pastapp.mcp` logger; browse it in the Django admin. "Today" in tools uses `VIVIR_TIME_ZONE` (Buenos Aires).
 - **Geografía** (`/geografia`): the view reads the TopoJSON files in `static/pastapp/maps/` and inlines them into the template.
 - **Francés, English, Chino**: purely client-side; all content/logic is in the JS file (or inline in `chino.html`).
 
@@ -41,4 +45,4 @@ Some views (`index_past`, `pastest`, `juan`, `azar`) are not routed and referenc
 
 ## Deployment notes
 
-`settings.py` is used as-is in production (`DEBUG = True`, SQLite, hardcoded `SECRET_KEY` and `ALLOWED_HOSTS`). `nohup.out` shows the server has been run with `runserver 0.0.0.0:8443`. `db.sqlite3` is gitignored.
+`settings.py` is used as-is in production (`DEBUG = True`, SQLite, hardcoded `SECRET_KEY` and `ALLOWED_HOSTS`). `nohup.out` shows the server has been run with `runserver 0.0.0.0:8443` (Python 3.11). Serving the MCP server needs the ASGI app instead: `pip install -r requirements.txt`, `migrate`, then `uvicorn past_django.asgi:application --host 0.0.0.0 --port 8443 --proxy-headers` behind HTTPS (claude.ai only connects to HTTPS URLs; the connector URL is `https://<host>/mcp`). `db.sqlite3` is gitignored.
