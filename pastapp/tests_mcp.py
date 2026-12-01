@@ -157,6 +157,19 @@ class McpConsentTests(TestCase):
         self.assertEqual(parse_qs(urlsplit(res['Location']).query)['error'], ['access_denied'])
         self.assertEqual(list(McpAccessLog.objects.order_by('id').values_list('event', 'ok')), [('consent', True), ('denied', False)])
 
+    @override_settings(ALLOWED_HOSTS=['basurero.com.ar'])
+    def test_consent_post_accepts_https_origin_behind_proxy(self):
+        # Producción: el navegador manda Origin https://basurero.com.ar pero Django ve http.
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True, HTTP_HOST='basurero.com.ar')
+        client.force_login(self.user)
+        page = client.get(self.url, {'req': self.req})
+        token = page.cookies['csrftoken'].value
+        res = client.post(self.url, {'req': self.req, 'action': 'allow', 'csrfmiddlewaretoken': token},
+                          HTTP_ORIGIN='https://basurero.com.ar')
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(res['Location'].startswith('https://claude.ai/'))
+
     def test_signed_request_cannot_be_tampered(self):
         self.assertIsNone(load_authorize_request(self.req[:-2] + 'xx'))
 

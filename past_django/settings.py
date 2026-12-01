@@ -27,6 +27,10 @@ SECRET_KEY = 'django-insecure-son7918u6#v99#nu8k+p32$jm)f)*&h5b^(6ue5ia5&(sg1g_(
 DEBUG = True
 
 ALLOWED_HOSTS = ['127.0.0.1','74.208.153.135','basurero.com.ar','www.basurero.com.ar']
+# Detrás de Cloudflare + nginx el HTTPS termina antes de Django, que ve los pedidos como http:
+# sin esto, el chequeo CSRF de los formularios (login, consentimiento del MCP) rechaza el
+# Origin https://basurero.com.ar.
+CSRF_TRUSTED_ORIGINS = ['https://basurero.com.ar', 'https://www.basurero.com.ar']
 
 
 # Application definition
