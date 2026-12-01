@@ -125,7 +125,7 @@ select.input option, select.input optgroup { background-color: #1e2433; color: v
 .input-sm { width: auto; padding: 0.35rem 0.5rem; font-size: 0.85rem; max-width: 60%; }
 .input-min { width: 5.5rem; text-align: right; }
 .field { display: flex; flex-direction: column; gap: 0.3rem; }
-.field label, .cycle-form label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+.field label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 
 .btn {
@@ -144,8 +144,6 @@ select.input option, select.input optgroup { background-color: #1e2433; color: v
 .tips strong { color: #c7d2fe; }
 
 /* Seguimiento */
-.cycle-row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.9rem; }
-.cycle-form { display: flex; flex-direction: column; gap: 0.5rem; }
 .week-card.is-current { border-color: rgba(99,102,241,.5); }
 .week-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
 .week-head h3 { font-size: 1.05rem; }
@@ -353,15 +351,6 @@ body.sheet-open { overflow: hidden; }
 .wd-icons { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; font-size: 0.75rem; white-space: nowrap; }
 .wd-icons .off { opacity: 0.35; }
 
-.cycle-line {
-    display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;
-    color: var(--muted); font-size: 0.8rem; padding: 0 0.25rem;
-}
-.cycle-line strong { color: var(--text); font-weight: 600; }
-.cycle-more summary { cursor: pointer; list-style: none; color: #a5b4fc; font-weight: 600; }
-.cycle-more summary::-webkit-details-marker { display: none; }
-.cycle-more[open] { flex-basis: 100%; }
-.cycle-more .cycle-form { margin-top: 0.5rem; }
 
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
 button.ex-row { font: inherit; color: inherit; background: none; border: none; text-align: left; width: 100%; padding: 0; cursor: pointer; }
@@ -469,3 +458,11 @@ button.add-option:hover { border-color: var(--muted); }
 .add-option small { color: var(--muted); font-size: 0.78rem; }
 .add-water { cursor: default; }
 .add-water .water-ctrl { display: flex; align-items: center; gap: 0.5rem; }
+
+/* v6: kcal a mano por ítem */
+.kcal-field { display: flex; flex-direction: column; gap: 0.3rem; }
+.kcal-row { display: flex; align-items: center; gap: 0.5rem; }
+.kcal-row .input { flex: 1; }
+.kcal-row .link-btn { white-space: nowrap; }
+.kcal-hint { color: var(--muted); font-size: 0.78rem; }
+.effort.manual b { font-weight: 600; }

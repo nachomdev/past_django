@@ -5,7 +5,6 @@
 (function () {
     const cfg = window.VIVIR;
     const { urls } = cfg;
-    const TOTAL_WEEKS = cfg.weeks;
     const DEFAULT_BODY_WEIGHT = 70;
     const WATER_GOAL = 8;
     // Gasto base aproximado (sin entrenar) para el balance: kcal por kg por día.
@@ -26,7 +25,7 @@
         { key: 'free', label: 'Solo minutos' },
     ];
 
-    let cycle = null;     // /vivir/api/data: ciclo, peso corporal, ejercicios y comidas propias, últimas cargas
+    let cycle = null;     // /vivir/api/data: perfil, peso corporal, ejercicios y comidas propias, últimas cargas
     let day = null;       // /vivir/api/day: sesión y comidas del día elegido
     let week = null;      // /vivir/api/week: días del período que muestra Inicio (semana o mes)
     let selected = null;  // día elegido en Entrenamiento / Comidas (YYYY-MM-DD)
@@ -83,9 +82,6 @@
     const routineBy = (key) => cfg.routines.find((r) => r.key === key);
     const suggestedKey = (date) => cfg.weekPlan[weekdayIndex(date)];
     const routineKeyFor = (session, date) => (session && session.routine) || suggestedKey(date);
-    const weekOf = (date) => (cycle ? Math.floor((parseIso(date) - parseIso(cycle.start_date)) / 864e5 / 7) + 1 : 1);
-    // Semanas 1-2 usan la versión corta (2 series / 2 vueltas).
-    const isShortWeek = (w) => w >= 1 && w <= 2;
 
     // "3 × 8-12" -> { sets: 3, reps: 8 }
     function parseVolume(vol) {
@@ -104,16 +100,14 @@
         return item;
     }
 
-    function resolveRoutine(key, wk) {
+    function resolveRoutine(key) {
         return routineBy(key).items.map((it) => {
             const ex = findEx(it.ex) || { name: it.ex, met: 3, minutes: 10, volume: '' };
-            const short = it.short && isShortWeek(wk);
-            return makeItem(ex, short ? it.short : (it.volume || ex.volume),
-                short ? Math.round(ex.minutes * 2 / 3) : ex.minutes, it.notes);
+            return makeItem(ex, it.volume || ex.volume, ex.minutes, it.notes);
         });
     }
 
-    const itemsFor = (session, date) => (session && session.items) || resolveRoutine(routineKeyFor(session, date), weekOf(date));
+    const itemsFor = (session, date) => (session && session.items) || resolveRoutine(routineKeyFor(session, date));
 
     // Peso vigente en una fecha: el último registrado hasta ese día (o el primero si
     // la fecha es anterior a todos). body_weights viene del más nuevo al más viejo.
@@ -122,11 +116,15 @@
         return list.find((w) => w.date <= date) || list[list.length - 1] || null;
     }
     const bodyWeight = (date = selected) => { const w = weightEntryFor(date); return w ? w.weight_kg : DEFAULT_BODY_WEIGHT; };
-    // kcal = MET × 3.5 × kg / 200 × minutos
-    const kcalOf = (met, minutes, date = selected) => (met * 3.5 * bodyWeight(date) / 200) * minutes;
+    // kcal del ejercicio = (MET − 1) × 3,5 × kg / 200 × minutos. Se resta el MET de reposo
+    // porque ese gasto ya está en el gasto base del día (si no, se contaría dos veces).
+    const kcalOf = (met, minutes, date = selected) => (Math.max(met - 1, 0) * 3.5 * bodyWeight(date) / 200) * minutes;
+    const hasManualKcal = (it) => it.kcal !== null && it.kcal !== undefined;
+    // kcal de un ítem: las cargadas a mano o la estimación.
+    const itemKcal = (it, date = selected) => (hasManualKcal(it) ? it.kcal : kcalOf(it.met || 0, it.minutes || 0, date));
     const totals = (items, date = selected) => items.reduce((acc, it) => ({
         minutes: acc.minutes + (it.minutes || 0),
-        kcal: acc.kcal + kcalOf(it.met || 0, it.minutes || 0, date),
+        kcal: acc.kcal + itemKcal(it, date),
     }), { minutes: 0, kcal: 0 });
 
     // Gasto base diario ("por vivir", sin entrenar): Mifflin-St Jeor × 1,2 si hay perfil;
@@ -143,8 +141,9 @@
     }
 
     // Esfuerzo (MET) según la velocidad, para bici y caminata/carrera con km anotados.
+    // La bici es la fija del gym: sus km son de la máquina, más "rápidos" que en la calle.
     function metForSpeed(name, kmh) {
-        if (/bici/i.test(name)) return kmh < 16 ? 4 : kmh < 19 ? 6.8 : kmh < 22 ? 8 : kmh < 26 ? 10 : 12;
+        if (/bici/i.test(name)) return kmh < 15 ? 3.5 : kmh < 20 ? 5 : kmh < 25 ? 6.8 : kmh < 30 ? 8.8 : 11;
         if (/camin|corr|trot/i.test(name)) return kmh < 4 ? 2.8 : kmh < 5.5 ? 3.5 : kmh < 6.5 ? 5 : kmh < 8 ? 7 : kmh < 10 ? 9.8 : 11.5;
         return null;
     }
@@ -156,7 +155,8 @@
 
     function effortChip(it) {
         const e = effortOf(it.met || 0);
-        return `<span class="effort" title="${esc(it.met)} MET · ${esc(it.minutes)} min"><i>${e.dots}</i> ${e.label} · ≈${Math.round(kcalOf(it.met || 0, it.minutes || 0))} kcal</span>`;
+        const kcal = hasManualKcal(it) ? `${Math.round(it.kcal)} kcal` : `≈${Math.round(itemKcal(it))} kcal`;
+        return `<span class="effort" title="${esc(it.met)} MET · ${esc(it.minutes)} min"><i>${e.dots}</i> ${e.label} · ${kcal}</span>`;
     }
 
     // Series registradas de un ítem: set_list, o el formato viejo (sets × reps con un solo kg).
@@ -222,13 +222,6 @@
     const firstOfMonth = (s) => `${s.slice(0, 8)}01`;
     const addMonths = (s, n) => { const d = parseIso(firstOfMonth(s)); d.setMonth(d.getMonth() + n); return isoDate(d); };
 
-    function cycleText(date) {
-        const wk = weekOf(date);
-        return wk >= 1 && wk <= TOTAL_WEEKS
-            ? `Semana ${wk} de ${TOTAL_WEEKS} del ciclo · ${isShortWeek(wk) ? 'versión corta' : 'versión completa'}`
-            : 'Fuera del ciclo de 4 semanas';
-    }
-
     // Clave del período que contiene una fecha, para saber si estamos en el actual.
     const periodKey = (date) => (view === 'day' ? date : view === 'week' ? mondayOf(date) : firstOfMonth(date));
 
@@ -238,7 +231,6 @@
         if (view === 'day') {
             const long = fmtLong(anchor);
             $('#week-title').textContent = anchor === today ? `Hoy, ${long}` : cap(long);
-            $('#week-sub').textContent = cycleText(anchor);
         } else if (view === 'week') {
             const start = mondayOf(anchor);
             const s = parseIso(start), e = parseIso(addDays(start, 6));
@@ -246,11 +238,9 @@
             $('#week-title').textContent = s.getMonth() === e.getMonth()
                 ? `${s.getDate()} al ${e.getDate()} de ${month(e)}`
                 : `${s.getDate()} ${month(s)} al ${e.getDate()} ${month(e)}`;
-            $('#week-sub').textContent = cycleText(start);
         } else {
             const d = parseIso(anchor);
             $('#week-title').textContent = `${cap(MONTH_NAMES[d.getMonth()])} ${d.getFullYear()}`;
-            $('#week-sub').textContent = '';
         }
         const back = $('#week-today');
         back.textContent = view === 'day' ? 'Volver a hoy' : view === 'week' ? 'Volver a esta semana' : 'Volver a este mes';
@@ -479,23 +469,11 @@
     }
     $('#add-fab').addEventListener('click', openAddMenu);
 
-    $('#cycle-save').addEventListener('click', async () => {
-        const date = $('#cycle-date').value;
-        if (!date || !confirm('¿Empezar un ciclo nuevo de 4 semanas? Lo registrado no se borra.')) return;
-        try {
-            await api(urls.start, { date });
-            $('.cycle-more').open = false;
-            toast('Nuevo ciclo iniciado');
-            await refresh();
-        } catch (err) { toast(err.message, true); }
-    });
-
     // ---------- navegación de días ----------
     function renderDayNav() {
         const long = fmtLong(selected);
         $('#day-title').textContent = selected === todayIso() ? `Hoy, ${long}` : cap(long);
         $('#day-picker').value = selected;
-        $('#day-sub').textContent = cycleText(selected).replace(' del ciclo', '');
         $('#day-today').classList.toggle('hidden', selected === todayIso());
     }
 
@@ -640,6 +618,14 @@
                 ${it.volume ? `<span class="muted">Objetivo: <b>${esc(it.volume)}</b></span>` : ''}
                 ${lastText ? `<span class="muted">${esc(lastText)}</span>` : ''}
                 ${fields}
+                <div class="kcal-field">
+                    <label for="ie-kcal">Calorías</label>
+                    <div class="kcal-row">
+                        <input type="number" id="ie-kcal" class="input" min="0" max="5000" inputmode="numeric" value="${val(it.kcal)}">
+                        <button type="button" class="link-btn" id="ie-kcal-auto">Automático</button>
+                    </div>
+                    <span class="kcal-hint" id="ie-kcal-hint"></span>
+                </div>
                 <div class="ie-preview" id="ie-preview"></div>
                 <button type="submit" class="btn">Guardar</button>
                 <div class="form-error" id="ie-error"></div>
@@ -673,15 +659,26 @@
                         next.met = fromSpeed || baseMet;
                     }
                 }
+                // Vacío = automático; con un número, esas kcal pisan la estimación.
+                next.kcal = numOrNull(q('#ie-kcal').value);
                 Object.keys(next).forEach((k) => { if (next[k] === null) delete next[k]; });
                 return next;
             }
 
             function preview() {
                 const next = build();
+                const auto = Math.round(kcalOf(next.met, next.minutes));
+                const manual = hasManualKcal(next);
                 const speed = next.mode === 'cardio' && next.km && next.minutes ? ` · ${fmtNum(next.km / (next.minutes / 60))} km/h` : '';
-                q('#ie-preview').innerHTML = `≈ <b>${Math.round(next.minutes)}</b> min · ≈ <b>${Math.round(kcalOf(next.met, next.minutes))}</b> kcal · ${effortOf(next.met).label}${speed}`;
+                q('#ie-kcal').placeholder = `≈ ${auto} (automático)`;
+                q('#ie-kcal-auto').classList.toggle('hidden', !manual);
+                q('#ie-kcal-hint').textContent = manual
+                    ? `Cargadas a mano. La estimación da ≈ ${auto} kcal.`
+                    : 'Se calculan solas; escribí otro número si la máquina marca distinto.';
+                q('#ie-preview').innerHTML = `≈ <b>${Math.round(next.minutes)}</b> min · ${manual ? '' : '≈ '}<b>${Math.round(itemKcal(next))}</b> kcal · ${effortOf(next.met).label}${speed}`;
             }
+
+            q('#ie-kcal-auto').addEventListener('click', () => { q('#ie-kcal').value = ''; preview(); });
 
             body.addEventListener('input', preview);
             if (mode === 'reps') {
@@ -719,11 +716,10 @@
 
     // Elegir rutina: muestra todas, con sus ítems y la sugerencia de días.
     function openRoutinePicker() {
-        const wk = weekOf(selected);
         const current = routineKeyFor(day.session, selected);
         const sugKey = suggestedKey(selected);
         const html = cfg.routines.map((r) => {
-            const items = resolveRoutine(r.key, wk);
+            const items = resolveRoutine(r.key);
             const t = totals(items);
             const days = cfg.weekPlan.map((k, i) => (k === r.key ? WEEKDAYS[i] : null)).filter(Boolean);
             return `
@@ -920,7 +916,7 @@
     function openBodyWeight() {
         const own = cycle.body_weights.find((w) => w.date === selected);
         openSheet('Tu peso corporal', `
-            <p class="muted">Se usa para estimar las calorías: kcal ≈ esfuerzo (MET) × 3,5 × kg ÷ 200 × minutos. Queda en tu historial de Pesos.</p>
+            <p class="muted">Se usa para estimar las calorías: kcal ≈ (esfuerzo en MET − 1) × 3,5 × kg ÷ 200 × minutos. Queda en tu historial de Pesos.</p>
             <form class="picked" id="bw-form">
                 <div class="field"><label for="bw-kg">Peso del ${esc(fmtShort(selected))} (kg)</label>
                     <input type="number" id="bw-kg" class="input" min="25" max="400" step="0.1" inputmode="decimal" value="${weightEntryFor(selected) ? bodyWeight() : ''}" required></div>
@@ -1200,10 +1196,8 @@
     });
 
     // ---------- carga ----------
-    async function loadCycle() {
+    async function loadData() {
         cycle = await api(`${urls.data}?date=${todayIso()}`);
-        $('#cycle-start').textContent = parseIso(cycle.start_date).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
-        $('#cycle-date').value = mondayOf(todayIso());
         renderWeights();
         renderWeekNav();
         renderWeek();
@@ -1228,7 +1222,7 @@
         renderWeek();
     }
 
-    const refresh = () => Promise.all([loadCycle(), loadWeek()]);
+    const refresh = () => Promise.all([loadData(), loadWeek()]);
 
     selected = todayIso();
     anchor = selected;
@@ -1236,7 +1230,7 @@
     $('#w-date').value = selected;
     $('#m-type').value = guessMealType();
     try { const t = localStorage.getItem('vivir_tab'); showTab(TABS.includes(t) ? t : 'inicio'); } catch (e) { showTab('inicio'); }
-    loadCycle()
+    loadData()
         .then(() => { renderDayNav(); return Promise.all([loadDay(), loadWeek()]); })
         .catch((err) => toast(err.message, true));
 })();

@@ -32,10 +32,10 @@ class VivirTests(TestCase):
         self.assertContains(res, 'Cómo progresar')
         self.assertContains(res, 'Entrenamiento')
 
-    def test_data_creates_plan_on_monday_of_current_week(self):
-        # 2026-11-19 es jueves -> el ciclo arranca el lunes 16
+    def test_data_creates_profile_without_cycle(self):
         data = self.client.get(reverse('vivir_data'), {'date': '2026-11-19'}).json()
-        self.assertEqual(data['start_date'], '2026-11-16')
+        self.assertNotIn('start_date', data)
+        self.assertTrue(VivirPlan.objects.filter(user=self.user).exists())
         self.assertEqual((data['custom_foods'], data['last']), ([], {}))
 
     def test_week_summary_sessions_and_meals(self):
@@ -53,11 +53,6 @@ class VivirTests(TestCase):
         self.assertEqual(week['days'][0]['meals']['count'], 0)
         nxt = self.client.get(reverse('vivir_week'), {'date': '2026-11-24'}).json()
         self.assertEqual(nxt['days'][1]['minutes'], 30)
-
-    def test_new_cycle_normalizes_to_monday(self):
-        res = self.post('vivir_start', {'date': '2026-12-03'})
-        self.assertEqual(res.json()['start_date'], '2026-11-30')
-        self.assertEqual(str(VivirPlan.objects.get(user=self.user).start_date), '2026-11-30')
 
     def test_body_weight_add_upsert_validate_and_delete(self):
         res = self.post('vivir_weight_add', {'date': '2026-11-16', 'weight_kg': '82,5', 'notes': 'en ayunas'})
@@ -192,3 +187,12 @@ class VivirTests(TestCase):
         bad = [{'name': 'Caminata rápida', 'met': 4.3, 'minutes': 30, 'steps': -5}]
         self.assertEqual(self.post('vivir_session', {'date': '2026-11-18', 'items': bad}).status_code, 400)
         self.assertEqual(self.client.get(reverse('vivir_data')).json()['last']['Caminata rápida']['steps'], 4100)
+
+    def test_items_keep_manual_kcal(self):
+        items = [{'name': 'Bici', 'met': 6.8, 'minutes': 30, 'mode': 'cardio', 'km': 12, 'kcal': 250},
+                 {'name': 'Remo', 'met': 3.5, 'minutes': 8, 'mode': 'reps'}]
+        saved = self.post('vivir_session', {'date': '2026-11-18', 'items': items}).json()['session']['items']
+        self.assertEqual(saved[0]['kcal'], 250)
+        self.assertNotIn('kcal', saved[1])
+        bad = [{'name': 'Bici', 'met': 6.8, 'minutes': 30, 'kcal': 99999}]
+        self.assertEqual(self.post('vivir_session', {'date': '2026-11-18', 'items': bad}).status_code, 400)

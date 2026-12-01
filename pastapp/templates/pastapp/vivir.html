@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'pastapp/css/vivir.css' %}?v=7">
+    <link rel="stylesheet" href="{% static 'pastapp/css/vivir.css' %}?v=8">
 </head>
 
 <body>
@@ -45,7 +45,6 @@
                 </button>
                 <div class="day-nav-center">
                     <span class="day-nav-title no-picker" id="week-title">—</span>
-                    <span class="day-nav-sub" id="week-sub"></span>
                     <button class="link-btn hidden" id="week-today">Volver a esta semana</button>
                 </div>
                 <button class="icon-btn" id="week-next" aria-label="Siguiente">
@@ -60,17 +59,6 @@
                 <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"></path></svg>
             </button>
 
-            <div class="cycle-line">
-                <span>Ciclo de {{ weeks }} semanas desde el <strong id="cycle-start">—</strong></span>
-                <details class="cycle-more">
-                    <summary>Cambiar</summary>
-                    <div class="cycle-form">
-                        <label for="cycle-date">Empezar un ciclo nuevo la semana del</label>
-                        <input type="date" id="cycle-date" class="input">
-                        <button class="btn-ghost" id="cycle-save">Empezar ciclo nuevo</button>
-                    </div>
-                </details>
-            </div>
         </section>
 
         <!-- Navegación de días (compartida por Entrenamiento y Comidas) -->
@@ -83,7 +71,6 @@
                     <span id="day-title">—</span>
                     <input type="date" id="day-picker" class="day-picker" aria-label="Elegir fecha">
                 </label>
-                <span class="day-nav-sub" id="day-sub"></span>
                 <button class="link-btn hidden" id="day-today">Volver a hoy</button>
             </div>
             <button class="icon-btn" id="day-next" aria-label="Día siguiente">
@@ -201,7 +188,6 @@
             day: "{% url 'vivir_day' %}",
             week: "{% url 'vivir_week' %}",
             session: "{% url 'vivir_session' %}",
-            start: "{% url 'vivir_start' %}",
             profile: "{% url 'vivir_profile' %}",
             exercise: "{% url 'vivir_exercise_add' %}",
             exerciseDelete: "{% url 'vivir_exercise_delete' 0 %}".replace(/0$/, ''),
@@ -212,7 +198,7 @@
             weightDelete: "{% url 'vivir_weight_delete' 0 %}".replace(/0$/, '')
         };
     </script>
-    <script src="{% static 'pastapp/js/vivir.js' %}?v=8"></script>
+    <script src="{% static 'pastapp/js/vivir.js' %}?v=9"></script>
 </body>
 
 </html>

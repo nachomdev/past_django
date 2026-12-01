@@ -500,15 +500,15 @@ def flexiones_logout(request):
 #   cardio (minutos, km y rpm; pasos en las caminatas) o libre (solo minutos).
 # - VIVIR_FOODS: comidas sugeridas con kcal por porción; el usuario suma las suyas.
 #   Base del cálculo de kcal:
-#   kcal = MET × 3.5 × kg / 200 × minutos (kg = último peso registrado).
+#   kcal = (MET − 1) × 3.5 × kg / 200 × minutos (kg = último peso registrado; se
+#   resta el MET de reposo porque ya está en el gasto base). Cada ítem puede
+#   llevar sus kcal a mano ('kcal'), que pisan la estimación.
 #   El usuario suma ejercicios propios (VivirExercise).
 # - VIVIR_ROUTINES: rutinas elegibles. Cada ítem referencia un ejercicio del
-#   catálogo; "short" es el volumen de la versión corta (semanas 1-2).
+#   catálogo.
 # - VIVIR_WEEK_PLAN: rutina sugerida para cada día (lunes = 0). Cada día se
 #   puede cambiar por otra rutina y editar sus ítems (VivirSession.items).
 # ---------------------------------------------------------------------------
-
-VIVIR_WEEKS = 4
 
 VIVIR_EXERCISES = [
     {'name': 'Bici', 'met': 6.0, 'minutes': 30, 'volume': '30 min', 'mode': 'cardio'},
@@ -576,33 +576,33 @@ VIVIR_FOOD_NAMES = {f['name'].lower() for f in VIVIR_FOODS}
 VIVIR_ROUTINES = [
     {'key': 'gym_a', 'name': 'Gym A', 'kind': 'gym', 'items': [
         {'ex': 'Bici', 'notes': 'Ritmo en el que puedas hablar entrecortado'},
-        {'ex': 'Cuádriceps (prensa o extensión)', 'short': '2 × 8-12', 'notes': 'Terminar con 2-3 reps en reserva'},
-        {'ex': 'Press de pecho', 'short': '2 × 8-12'},
-        {'ex': 'Jalón al pecho', 'short': '2 × 8-12'},
-        {'ex': 'Bíceps', 'short': '2 × 8-12'},
+        {'ex': 'Cuádriceps (prensa o extensión)', 'notes': 'Terminar con 2-3 reps en reserva'},
+        {'ex': 'Press de pecho'},
+        {'ex': 'Jalón al pecho'},
+        {'ex': 'Bíceps'},
     ]},
     {'key': 'cardio_caminata', 'name': 'Cardio casa · caminata', 'kind': 'cardio', 'items': [
         {'ex': 'Caminata rápida'},
         {'ex': 'Core: plancha, plancha lateral, bicho muerto'},
     ]},
-    {'key': 'fuerza_casa', 'name': 'Fuerza casa', 'kind': 'fuerza', 'note': 'Circuito: 3 vueltas (2 en semanas 1-2)', 'items': [
-        {'ex': 'Sentadilla con disco al pecho', 'short': '2 × 10-15'},
-        {'ex': 'Peso muerto rumano con disco', 'short': '2 × 10-15', 'notes': 'Rodillas apenas flexionadas, espalda recta'},
-        {'ex': 'Press de hombros con disco', 'short': '2 × 10-15'},
-        {'ex': 'Remo inclinado con disco', 'short': '2 × 10-15'},
-        {'ex': 'Flexiones de brazos', 'short': '2 × 10-15', 'notes': 'Con rodillas apoyadas si cuesta'},
-        {'ex': 'Puente de glúteos con disco en la cadera', 'short': '2 × 10-15'},
+    {'key': 'fuerza_casa', 'name': 'Fuerza casa', 'kind': 'fuerza', 'note': 'Circuito: 3 vueltas', 'items': [
+        {'ex': 'Sentadilla con disco al pecho'},
+        {'ex': 'Peso muerto rumano con disco', 'notes': 'Rodillas apenas flexionadas, espalda recta'},
+        {'ex': 'Press de hombros con disco'},
+        {'ex': 'Remo inclinado con disco'},
+        {'ex': 'Flexiones de brazos', 'notes': 'Con rodillas apoyadas si cuesta'},
+        {'ex': 'Puente de glúteos con disco en la cadera'},
         {'ex': 'Plancha + giros de torso con disco'},
     ]},
     {'key': 'gym_b', 'name': 'Gym B', 'kind': 'gym', 'items': [
         {'ex': 'Bici', 'notes': 'Opcional: 6 × (1 min fuerte + 2 min suave)'},
-        {'ex': 'Isquiotibiales', 'short': '2 × 8-12'},
-        {'ex': 'Remo', 'short': '2 × 8-12'},
-        {'ex': 'Press de pecho', 'short': '2 × 8-12'},
-        {'ex': 'Cuádriceps (prensa o extensión)', 'short': '2 × 8-12'},
+        {'ex': 'Isquiotibiales'},
+        {'ex': 'Remo'},
+        {'ex': 'Press de pecho'},
+        {'ex': 'Cuádriceps (prensa o extensión)'},
     ]},
     {'key': 'cardio_circuito', 'name': 'Cardio casa · circuito', 'kind': 'cardio', 'items': [
-        {'ex': 'Circuito: tijeras, sentadilla, escaladores, zancadas, trote en el lugar', 'short': '2 vueltas', 'notes': '40 s de trabajo / 20 s de descanso'},
+        {'ex': 'Circuito: tijeras, sentadilla, escaladores, zancadas, trote en el lugar', 'notes': '40 s de trabajo / 20 s de descanso'},
     ]},
     {'key': 'movilidad', 'name': 'Movilidad', 'kind': 'movilidad', 'items': [
         {'ex': 'Estiramientos: cadera, isquios, pecho, espalda (gato-camello, cobra, niño)'},
@@ -623,8 +623,7 @@ VIVIR_DAY_NOTES = {
 }
 
 VIVIR_TIPS = [
-    ('Semanas 1-2', 'versión corta (2 series / 2 vueltas) para acostumbrar el cuerpo.'),
-    ('Desde la semana 3', '3 series o vueltas. Al llegar cómodo a 12-15 reps, subí el peso en el gym; en casa, hacé el movimiento más lento o sumá repeticiones.'),
+    ('Progresión', 'al llegar cómodo a 12-15 reps, subí el peso en el gym; en casa, hacé el movimiento más lento o sumá repeticiones.'),
     ('Intensidad', 'cada serie termina con 2-3 repeticiones en reserva.'),
     ('Comida', 'proteína en cada comida (carne, huevo, lácteos, legumbres) y suficiente agua.'),
 ]
@@ -731,6 +730,7 @@ def _clean_items(raw):
             'km': _num(it.get('km'), float, 0, 500),
             'rpm': _num(it.get('rpm'), int, 0, 300),
             'steps': _num(it.get('steps'), int, 0, 200000),
+            'kcal': _num(it.get('kcal'), int, 0, 5000),  # cargadas a mano
         }
         item.update({k: (round(v, 3) if isinstance(v, float) else v) for k, v in extra.items() if v is not None})
         # Series con reps y kg distintos: [{'reps': 12, 'kg': 20}, ...]
@@ -761,21 +761,19 @@ def vivir(request):
             'routines': VIVIR_ROUTINES,
             'weekPlan': VIVIR_WEEK_PLAN,
             'dayNotes': VIVIR_DAY_NOTES,
-            'weeks': VIVIR_WEEKS,
             'mealTypes': VivirMeal.MEAL_TYPES,
             'foods': VIVIR_FOODS,
         }, ensure_ascii=False),
         'tips': VIVIR_TIPS,
-        'weeks': VIVIR_WEEKS,
         'meal_types': VivirMeal.MEAL_TYPES,
     })
 
 
 @_vivir_api(methods=('GET',))
 def vivir_data(request):
-    """Ciclo, registro de peso corporal, ejercicios y comidas propias, últimas cargas."""
+    """Perfil, registro de peso corporal, ejercicios y comidas propias, últimas cargas."""
     today = _parse_date(request.GET.get('date'))
-    plan, _ = VivirPlan.objects.get_or_create(user=request.user, defaults={'start_date': _monday(today)})
+    plan, _ = VivirPlan.objects.get_or_create(user=request.user)
 
     body_weights = [{
         'id': w.id,
@@ -796,7 +794,6 @@ def vivir_data(request):
 
     return JsonResponse({
         'today': today.isoformat(),
-        'start_date': plan.start_date.isoformat(),
         'profile': {'sex': plan.sex, 'birth_year': plan.birth_year, 'height_cm': plan.height_cm},
         'body_weights': body_weights,
         'custom_exercises': [_custom_exercise_dict(e) for e in VivirExercise.objects.filter(user=request.user).order_by('name')],
@@ -881,17 +878,6 @@ def vivir_session(request):
 
 
 @_vivir_api()
-def vivir_start(request):
-    """Arranca un ciclo nuevo de 4 semanas desde el lunes de la fecha dada."""
-    data = _json_body(request)
-    if data is None:
-        return JsonResponse({'error': 'JSON inválido'}, status=400)
-    start = _monday(_parse_date(data.get('date')))
-    VivirPlan.objects.update_or_create(user=request.user, defaults={'start_date': start})
-    return JsonResponse({'status': 'ok', 'start_date': start.isoformat()})
-
-
-@_vivir_api()
 def vivir_profile(request):
     """Sexo, año de nacimiento y altura, para calcular el gasto base diario."""
     data = _json_body(request)
@@ -906,7 +892,7 @@ def vivir_profile(request):
         height_cm = _num(data.get('height_cm'), int, 100, 250)
     except (TypeError, ValueError):
         return JsonResponse({'error': 'Año de nacimiento o altura inválidos'}, status=400)
-    plan, _ = VivirPlan.objects.get_or_create(user=request.user, defaults={'start_date': _monday(timezone.localdate())})
+    plan, _ = VivirPlan.objects.get_or_create(user=request.user)
     plan.sex, plan.birth_year, plan.height_cm = sex, birth_year, height_cm
     plan.save()
     return JsonResponse({'status': 'ok', 'profile': {'sex': plan.sex, 'birth_year': plan.birth_year, 'height_cm': plan.height_cm}})

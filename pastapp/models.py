@@ -42,9 +42,8 @@ class PushUpGoal(models.Model):
 
 
 class VivirPlan(models.Model):
-    """Ciclo de 4 semanas de la rutina /vivir: la semana 1 arranca en start_date."""
+    """Perfil del usuario de /vivir."""
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    start_date = models.DateField()
     # Perfil para el gasto base diario (Mifflin-St Jeor). Vacío = estimación por kg.
     SEXES = [('M', 'Hombre'), ('F', 'Mujer')]
     sex = models.CharField(max_length=1, choices=SEXES, blank=True)
@@ -52,7 +51,7 @@ class VivirPlan(models.Model):
     height_cm = models.PositiveSmallIntegerField(null=True, blank=True)
 
     def __str__(self):
-        return f"{self.user.username} - rutina desde {self.start_date}"
+        return f"{self.user.username} - perfil Vivir"
 
 class VivirSession(models.Model):
     """Una sesión diaria de la rutina: completado, minutos, rutina elegida e ítems."""
