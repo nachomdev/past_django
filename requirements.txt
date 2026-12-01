@@ -6,3 +6,6 @@ tzdata==2025.2
 # Servidor MCP de Vivir (requiere Python 3.10+)
 mcp==2.3.0
 uvicorn==0.55.0
+# Producción (Linux): gunicorn con workers ASGI de uvicorn
+gunicorn==27.0.1; sys_platform != "win32"
+uvicorn-worker==0.4.0; sys_platform != "win32"
