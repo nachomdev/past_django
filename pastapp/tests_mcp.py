@@ -74,6 +74,15 @@ class VivirServicesTests(TestCase):
         with self.assertRaises(services.VivirError):
             services.log_workout(self.user, name='Bici', date='30/11/2026', minutes=10)
 
+    def test_workout_effort_follows_load_and_minutes_only_counts_as_done(self):
+        light = services.log_workout(self.user, name='Sentadilla con disco al pecho', date=MON, sets=[{'reps': 15, 'kg': 5}] * 3)
+        self.assertEqual(light['item']['met'], 3.8)
+        heavy = services.log_workout(self.user, name='Sentadilla con disco al pecho', date=MON, sets=[{'reps': 10, 'kg': 20}] * 3)
+        self.assertEqual(heavy['item']['met'], 5.0)
+        services.log_workout(self.user, name='Plancha', date=MON, minutes=2)
+        plank = next(it for it in VivirSession.objects.get(user=self.user, date=MON).items if it['name'] == 'Plancha')
+        self.assertIs(plank['done'], True)
+
     def test_meal_uses_known_food_and_saves_new_ones(self):
         out = services.log_meal(self.user, description='empanada', portions=2, meal_type='cena', date=MON)
         self.assertEqual((out['meal']['kcal'], out['meal']['protein'], out['meal']['kcal_source']), (560, True, 'lista'))

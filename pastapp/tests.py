@@ -196,3 +196,26 @@ class VivirTests(TestCase):
         self.assertNotIn('kcal', saved[1])
         bad = [{'name': 'Bici', 'met': 6.8, 'minutes': 30, 'kcal': 99999}]
         self.assertEqual(self.post('vivir_session', {'date': '2026-11-18', 'items': bad}).status_code, 400)
+
+    def test_minutes_only_items_keep_done_and_recent_loads(self):
+        plank = {'name': 'Plancha', 'met': 3.8, 'minutes': 2, 'mode': 'free', 'done': True}
+        self.post('vivir_session', {'date': '2026-11-16', 'items': [plank, {'name': 'Jalón al pecho', 'met': 3.5, 'minutes': 8,
+                  'mode': 'reps', 'set_list': [{'reps': 12, 'kg': 55}]}]})
+        saved = self.post('vivir_session', {'date': '2026-11-18', 'items': [
+            {'name': 'Jalón al pecho', 'met': 3.5, 'minutes': 8, 'mode': 'reps', 'set_list': [{'reps': 10, 'kg': 60}]},
+            {'name': 'Plancha', 'met': 3.8, 'minutes': 2, 'mode': 'free', 'done': 'si'}]}).json()['session']['items']
+        self.assertNotIn('done', saved[1])  # solo True cuenta
+        data = self.client.get(reverse('vivir_data')).json()
+        self.assertEqual([x['date'] for x in data['recent']['Jalón al pecho']], ['2026-11-18', '2026-11-16'])
+        self.assertEqual(data['recent']['Plancha'], [{'date': '2026-11-16', 'minutes': 2, 'done': True}])
+        self.assertEqual(data['last']['Jalón al pecho']['set_list'], [{'reps': 10, 'kg': 60.0}])
+
+    def test_load_raises_effort_only_with_heavy_weight(self):
+        from .views import VIVIR_EXERCISES, met_for_load
+        squat = next(e for e in VIVIR_EXERCISES if e['name'] == 'Sentadilla con disco al pecho')
+        self.assertEqual(met_for_load(squat, [{'reps': 15, 'kg': 5}]), 3.8)
+        self.assertEqual(met_for_load(squat, [{'reps': 12, 'kg': 10}, {'reps': 10, 'kg': 20}]), 5.0)
+        self.assertEqual(met_for_load(squat, []), 3.8)
+        names = {e['name'] for e in VIVIR_EXERCISES}
+        self.assertTrue({'Plancha', 'Giros de torso con disco'} <= names)
+        self.assertNotIn('Plancha + giros de torso con disco', names)

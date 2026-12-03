@@ -522,13 +522,18 @@ VIVIR_EXERCISES = [
     {'name': 'Remo', 'met': 3.5, 'minutes': 8, 'volume': '3 × 8-12', 'mode': 'reps'},
     {'name': 'Caminata rápida', 'met': 4.3, 'minutes': 30, 'volume': '30 min', 'mode': 'cardio'},
     {'name': 'Core: plancha, plancha lateral, bicho muerto', 'met': 3.8, 'minutes': 10, 'volume': '10 min'},
-    {'name': 'Sentadilla con disco al pecho', 'met': 5.0, 'minutes': 4, 'volume': '3 × 10-15', 'mode': 'reps'},
-    {'name': 'Peso muerto rumano con disco', 'met': 5.0, 'minutes': 4, 'volume': '3 × 10-15', 'mode': 'reps'},
+    # 'heavy': con ese peso (kg, la serie más pesada) o más, el esfuerzo pasa a heavy.met.
+    # Con el disco liviano de casa (5 kg) quedan en Moderado.
+    {'name': 'Sentadilla con disco al pecho', 'met': 3.8, 'minutes': 4, 'volume': '3 × 10-15', 'mode': 'reps',
+     'heavy': {'kg': 15, 'met': 5.0}},
+    {'name': 'Peso muerto rumano con disco', 'met': 3.8, 'minutes': 4, 'volume': '3 × 10-15', 'mode': 'reps',
+     'heavy': {'kg': 15, 'met': 5.0}},
     {'name': 'Press de hombros con disco', 'met': 3.8, 'minutes': 4, 'volume': '3 × 10-15', 'mode': 'reps'},
     {'name': 'Remo inclinado con disco', 'met': 3.8, 'minutes': 4, 'volume': '3 × 10-15', 'mode': 'reps'},
     {'name': 'Flexiones de brazos', 'met': 3.8, 'minutes': 3, 'volume': '3 × 10-15', 'mode': 'reps'},
     {'name': 'Puente de glúteos con disco en la cadera', 'met': 3.5, 'minutes': 3, 'volume': '3 × 10-15', 'mode': 'reps'},
-    {'name': 'Plancha + giros de torso con disco', 'met': 3.8, 'minutes': 3, 'volume': '30-45 s + 10-15'},
+    {'name': 'Plancha', 'met': 3.8, 'minutes': 2, 'volume': '3 × 30-45 s'},
+    {'name': 'Giros de torso con disco', 'met': 3.8, 'minutes': 2, 'volume': '3 × 10-15', 'mode': 'reps'},
     {'name': 'Circuito: tijeras, sentadilla, escaladores, zancadas, trote en el lugar', 'met': 8.0, 'minutes': 16, 'volume': '3-4 vueltas'},
     {'name': 'Estiramientos: cadera, isquios, pecho, espalda (gato-camello, cobra, niño)', 'met': 2.3, 'minutes': 18, 'volume': '15-20 min'},
     {'name': 'Caminata larga', 'met': 3.5, 'minutes': 48, 'volume': '45-50 min', 'mode': 'cardio'},
@@ -594,7 +599,8 @@ VIVIR_ROUTINES = [
         {'ex': 'Remo inclinado con disco'},
         {'ex': 'Flexiones de brazos', 'notes': 'Con rodillas apoyadas si cuesta'},
         {'ex': 'Puente de glúteos con disco en la cadera'},
-        {'ex': 'Plancha + giros de torso con disco'},
+        {'ex': 'Plancha'},
+        {'ex': 'Giros de torso con disco'},
     ]},
     {'key': 'gym_b', 'name': 'Gym B', 'kind': 'gym', 'items': [
         {'ex': 'Bici', 'notes': 'Opcional: 6 × (1 min fuerte + 2 min suave)'},
@@ -697,6 +703,19 @@ def _session_dict(s):
     }
 
 
+VIVIR_RECENT_LOADS = 3
+
+
+def met_for_load(ex, set_list):
+    """Esfuerzo de un ejercicio de series según el peso: 'heavy' del catálogo si la serie más
+    pesada llega a ese kg (como metForLoad en vivir.js)."""
+    heavy = (ex or {}).get('heavy')
+    top = max((s.get('kg') or 0 for s in set_list or []), default=0)
+    if heavy and top >= heavy['kg']:
+        return heavy['met']
+    return (ex or {}).get('met')
+
+
 def _clean_items(raw):
     """Valida la lista de ítems editada que manda el cliente."""
     if raw is None:
@@ -735,6 +754,9 @@ def _clean_items(raw):
             'kcal': _num(it.get('kcal'), int, 0, 5000),  # cargadas a mano
         }
         item.update({k: (round(v, 3) if isinstance(v, float) else v) for k, v in extra.items() if v is not None})
+        # Anotado a mano (minutos de un ítem sin series/km): cuenta como hecho aunque no cambien los minutos.
+        if it.get('done') is True:
+            item['done'] = True
         # Series con reps y kg distintos: [{'reps': 12, 'kg': 20}, ...]
         raw_sets = it.get('set_list')
         if raw_sets is not None:
@@ -784,15 +806,21 @@ def vivir_data(request):
         'notes': w.notes,
     } for w in VivirBodyWeight.objects.filter(user=request.user).order_by('-date')[:1000]]
 
-    # Última vez que se registró cada ejercicio (para sugerir kg/series/reps/km).
-    last = {}
+    # Últimas veces que se registró cada ejercicio (para precargar kg/series/reps/km/minutos).
+    # last = la más reciente; recent = hasta 3, de la más nueva a la más vieja, para que el
+    # cliente use la última anterior al día que mira.
+    last, recent = {}, {}
     sessions = VivirSession.objects.filter(user=request.user, items__isnull=False).order_by('-date')[:120]
     for sess in sessions:
         for it in sess.items or []:
             name = it.get('name')
-            if name and name not in last and any(k in it for k in ('set_list', 'kg', 'sets', 'reps', 'km', 'rpm', 'steps')):
-                last[name] = {'date': sess.date.isoformat(),
-                              **{k: it[k] for k in ('set_list', 'sets', 'reps', 'kg', 'km', 'rpm', 'steps', 'minutes') if k in it}}
+            if not name or len(recent.get(name, [])) >= VIVIR_RECENT_LOADS:
+                continue
+            if any(k in it for k in ('set_list', 'kg', 'sets', 'reps', 'km', 'rpm', 'steps', 'done')):
+                entry = {'date': sess.date.isoformat(),
+                         **{k: it[k] for k in ('set_list', 'sets', 'reps', 'kg', 'km', 'rpm', 'steps', 'minutes', 'done') if k in it}}
+                recent.setdefault(name, []).append(entry)
+                last.setdefault(name, entry)
 
     return JsonResponse({
         'today': today.isoformat(),
@@ -801,6 +829,7 @@ def vivir_data(request):
         'custom_exercises': [_custom_exercise_dict(e) for e in VivirExercise.objects.filter(user=request.user).order_by('name')],
         'custom_foods': [_custom_food_dict(f) for f in VivirFood.objects.filter(user=request.user).order_by('name')],
         'last': last,
+        'recent': recent,
     })
 
 

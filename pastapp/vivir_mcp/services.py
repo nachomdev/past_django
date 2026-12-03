@@ -18,7 +18,7 @@ from django.utils import timezone
 from ..models import VivirBodyWeight, VivirExercise, VivirFood, VivirMeal, VivirPlan, VivirSession
 from ..views import (
     VIVIR_EXERCISES, VIVIR_FOOD_NAMES, VIVIR_FOODS, VIVIR_MEAL_TYPES, VIVIR_ROUTINES,
-    VIVIR_WEEK_PLAN, _clean_items,
+    VIVIR_WEEK_PLAN, _clean_items, met_for_load,
 )
 
 DEFAULT_BODY_WEIGHT = 70
@@ -195,6 +195,8 @@ def log_workout(user, *, name, date=None, minutes=None, sets=None, km=None, step
     if set_list:
         item['mode'] = 'reps'
         item['set_list'] = set_list
+        if ex and not met:
+            item['met'] = met_for_load(ex, set_list) or item['met']
         item.setdefault('per_rep', DEFAULT_MIN_PER_REP)
         if minutes is None:
             total_reps = sum(s.get('reps') or 0 for s in set_list)
@@ -213,6 +215,8 @@ def log_workout(user, *, name, date=None, minutes=None, sets=None, km=None, step
         item['met'] = met_for_speed(name, km / (item['minutes'] / 60)) or item['met']
     if kcal is not None:
         item['kcal'] = kcal
+    if item['mode'] != 'reps':
+        item['done'] = True  # anotado: cuenta como hecho aunque sean los minutos de siempre
 
     session, _ = VivirSession.objects.get_or_create(user=user, date=day)
     if session.items is not None:

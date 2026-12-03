@@ -178,11 +178,26 @@
             const hasKg = sl.some((x) => x.kg);
             return `${sl.map((x) => `${x.reps ?? '?'}${hasKg ? `×${x.kg ? fmtNum(x.kg) : '–'}` : ''}`).join(' · ')}${hasKg ? ' kg' : ' reps'}`;
         }
-        if (it.mode === 'cardio' && (it.km || it.rpm || it.steps)) {
+        if (it.mode === 'cardio' && (it.km || it.rpm || it.steps || it.done)) {
             return [`${it.minutes} min`, it.km ? `${fmtNum(it.km, 2)} km` : '', it.rpm ? `${it.rpm} rpm` : '',
                 it.steps ? `${fmtNum(it.steps, 0)} pasos` : ''].filter(Boolean).join(' · ');
         }
+        // Solo minutos: cuenta como hecho cuando se anotó (done), aunque sean los de siempre.
+        if (it.mode !== 'reps' && it.mode !== 'cardio' && it.done) return `${it.minutes} min`;
         return '';
+    }
+
+    // Última carga de un ejercicio anterior a la fecha (para precargar series, kg, km o minutos).
+    function lastFor(name, date = selected) {
+        const list = (cycle && cycle.recent && cycle.recent[name]) || [];
+        return list.find((x) => x.date < date) || null;
+    }
+
+    // Esfuerzo de un ejercicio de series según el peso: con la serie más pesada en
+    // heavy.kg o más pasa a heavy.met (como met_for_load en views.py).
+    function metForLoad(ex, setList) {
+        const top = Math.max(0, ...(setList || []).map((x) => x.kg || 0));
+        return ex.heavy && top >= ex.heavy.kg ? ex.heavy.met : ex.met;
     }
 
     // ---------- pestañas ----------
@@ -546,6 +561,8 @@
             <ul class="ex-list">
                 ${items.map((it, i) => {
                     const logged = loggedText(it);
+                    const prev = logged ? null : lastFor(it.name);
+                    const prevText = prev ? loggedText({ mode: it.mode, ...prev }) : '';
                     return `
                 <li class="${logged ? 'is-logged' : ''}">
                     <button type="button" class="ex-row ex-open" data-index="${i}" title="Anotar series, reps, kg o km">
@@ -553,6 +570,7 @@
                         <span class="ex-vol">${logged ? `✓ ${esc(logged)}` : esc(it.volume)}</span>
                     </button>
                     ${logged && it.volume ? `<span class="ex-notes">Objetivo: ${esc(it.volume)}</span>` : ''}
+                    ${prevText ? `<span class="ex-notes ex-last">Última vez (${fmtShort(prev.date)}): ${esc(prevText)}</span>` : ''}
                     ${it.notes ? `<span class="ex-notes">${esc(it.notes)}</span>` : ''}
                     <div class="ex-actions">
                         ${effortChip(it)}
@@ -608,11 +626,13 @@
         const it = items[index];
         const ex = findEx(it.name);
         const mode = it.mode || (ex && ex.mode) || 'free';
-        const last = cycle.last[it.name];
+        const last = lastFor(it.name);
         const target = parseVolume(it.volume);
-        const lastText = last && last.date !== selected
+        const lastText = last
             ? `Última vez (${fmtShort(last.date)}): ${loggedText({ mode, ...last }) || `${last.minutes} min`}` : '';
         const val = (v) => (v === null || v === undefined ? '' : v);
+        // Sin nada anotado hoy, los campos arrancan con la última carga.
+        const pre = !loggedText({ ...it, mode }) && last ? { ...it, ...last } : it;
 
         let fields;
         // Series iniciales: las del día, o las de la última vez, o las del objetivo.
@@ -639,14 +659,14 @@
         } else if (mode === 'cardio') {
             fields = `
                 <div class="grid-3">
-                    <div class="field"><label for="ie-min">Minutos</label><input type="number" id="ie-min" class="input" min="0" max="600" inputmode="numeric" value="${val(it.minutes)}"></div>
-                    <div class="field"><label for="ie-km">Km</label><input type="number" id="ie-km" class="input" min="0" max="500" step="0.1" inputmode="decimal" value="${val(it.km)}" placeholder="opcional"></div>
+                    <div class="field"><label for="ie-min">Minutos</label><input type="number" id="ie-min" class="input" min="0" max="600" inputmode="numeric" value="${val(pre.minutes)}"></div>
+                    <div class="field"><label for="ie-km">Km</label><input type="number" id="ie-km" class="input" min="0" max="500" step="0.1" inputmode="decimal" value="${val(pre.km)}" placeholder="opcional"></div>
                     ${isWalk(it.name)
-                        ? `<div class="field"><label for="ie-steps">Pasos</label><input type="number" id="ie-steps" class="input" min="0" max="200000" step="1" inputmode="numeric" value="${val(it.steps)}" placeholder="opcional"></div>`
-                        : `<div class="field"><label for="ie-rpm">RPM</label><input type="number" id="ie-rpm" class="input" min="0" max="300" inputmode="numeric" value="${val(it.rpm)}" placeholder="opcional"></div>`}
+                        ? `<div class="field"><label for="ie-steps">Pasos</label><input type="number" id="ie-steps" class="input" min="0" max="200000" step="1" inputmode="numeric" value="${val(pre.steps)}" placeholder="opcional"></div>`
+                        : `<div class="field"><label for="ie-rpm">RPM</label><input type="number" id="ie-rpm" class="input" min="0" max="300" inputmode="numeric" value="${val(pre.rpm)}" placeholder="opcional"></div>`}
                 </div>`;
         } else {
-            fields = `<div class="field"><label for="ie-min">Minutos</label><input type="number" id="ie-min" class="input" min="0" max="600" inputmode="numeric" value="${val(it.minutes)}"></div>`;
+            fields = `<div class="field"><label for="ie-min">Minutos</label><input type="number" id="ie-min" class="input" min="0" max="600" inputmode="numeric" value="${val(pre.minutes)}"></div>`;
         }
 
         openSheet(it.name, `
@@ -684,8 +704,10 @@
                     next.per_rep = Math.round(perRep * 1000) / 1000;
                     const totalReps = setList.reduce((a, x) => a + (x.reps || 0), 0);
                     if (totalReps) next.minutes = Math.max(1, Math.round(totalReps * perRep));
+                    if (ex) next.met = metForLoad(ex, setList);
                 } else {
                     next.minutes = numOrNull(q('#ie-min').value) || 0;
+                    next.done = true;
                     if (mode === 'cardio') {
                         next.km = numOrNull(q('#ie-km').value);
                         if (isWalk(it.name)) next.steps = numOrNull(q('#ie-steps').value);
