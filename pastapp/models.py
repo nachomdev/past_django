@@ -84,6 +84,19 @@ class VivirBodyWeight(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.date}: {self.weight_kg} kg"
 
+class VivirRoutine(models.Model):
+    """Rutina propia del usuario; en las sesiones se guarda con la clave 'u<id>'."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    name = models.CharField(max_length=60)
+    kind = models.CharField(max_length=20, default='fuerza')  # gym / fuerza / cardio / movilidad (color)
+    # [{'ex': nombre del catálogo, 'volume': '3 × 10', 'notes': ''}, ...]
+    items = models.JSONField(default=list)
+    created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user.username} - {self.name}"
+
+
 class VivirExercise(models.Model):
     """Ejercicio propio del usuario, que se suma al catálogo fijo (VIVIR_EXERCISES)."""
     user = models.ForeignKey(User, on_delete=models.CASCADE)

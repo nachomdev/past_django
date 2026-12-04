@@ -262,6 +262,11 @@ body.sheet-open { overflow: hidden; }
 .routine-option .ex-list li { padding: 0.35rem 0; }
 .routine-option .ex-name { font-size: 0.9rem; font-weight: 400; }
 .routine-option .ex-vol { font-size: 0.85rem; }
+.routine-option .rt-del { margin-left: auto; }
+.new-routine { width: 100%; margin-bottom: 0.75rem; }
+.rt-ex { display: grid; grid-template-columns: auto 1fr auto; gap: 0.6rem; align-items: center; padding: 0.45rem 0.1rem; border-bottom: 1px solid rgba(255,255,255,.06); cursor: pointer; font-size: 0.9rem; }
+.rt-ex input { width: 18px; height: 18px; accent-color: var(--primary); }
+.rt-ex small { font-size: 0.75rem; text-align: right; }
 .routine-meta { color: var(--muted); font-size: 0.78rem; }
 
 .suggest-list { display: flex; flex-direction: column; max-height: 40vh; overflow-y: auto; }

@@ -6,7 +6,7 @@ from django.http import HttpResponseRedirect, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from datetime import datetime, timedelta
-from .models import Verb, PlayLog, PushUpLog, PushUpGoal, VivirPlan, VivirSession, VivirBodyWeight, VivirExercise, VivirMeal, VivirFood, McpAuthCode
+from .models import Verb, PlayLog, PushUpLog, PushUpGoal, VivirPlan, VivirSession, VivirBodyWeight, VivirExercise, VivirMeal, VivirFood, VivirRoutine, McpAuthCode
 from decimal import Decimal, InvalidOperation
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib.auth import authenticate, login, logout
@@ -531,6 +531,9 @@ VIVIR_EXERCISES = [
     {'name': 'Press de hombros con disco', 'met': 3.8, 'minutes': 4, 'volume': '3 × 10-15', 'mode': 'reps'},
     {'name': 'Remo inclinado con disco', 'met': 3.8, 'minutes': 4, 'volume': '3 × 10-15', 'mode': 'reps'},
     {'name': 'Flexiones de brazos', 'met': 3.8, 'minutes': 3, 'volume': '3 × 10-15', 'mode': 'reps'},
+    # Para los días sin tiempo: el total en las series que hagan falta (se anotan los minutos).
+    {'name': '100 flexiones de brazos', 'met': 3.8, 'minutes': 10, 'volume': '100 en las series que necesites'},
+    {'name': '200 flexiones de brazos', 'met': 3.8, 'minutes': 20, 'volume': '200 en las series que necesites'},
     {'name': 'Puente de glúteos con disco en la cadera', 'met': 3.5, 'minutes': 3, 'volume': '3 × 10-15', 'mode': 'reps'},
     {'name': 'Plancha', 'met': 3.8, 'minutes': 2, 'volume': '3 × 30-45 s'},
     {'name': 'Giros de torso con disco', 'met': 3.8, 'minutes': 2, 'volume': '3 × 10-15', 'mode': 'reps'},
@@ -621,6 +624,12 @@ VIVIR_ROUTINES = [
     {'key': 'caminata_tranquila', 'name': 'Caminata tranquila', 'kind': 'movilidad', 'items': [
         {'ex': 'Caminata tranquila'},
     ]},
+    {'key': 'flexiones_100', 'name': 'Rápida · 100 flexiones', 'kind': 'fuerza', 'items': [
+        {'ex': '100 flexiones de brazos', 'notes': 'Para los días sin tiempo. Con rodillas apoyadas si cuesta'},
+    ]},
+    {'key': 'flexiones_200', 'name': 'Rápida · 200 flexiones', 'kind': 'fuerza', 'items': [
+        {'ex': '200 flexiones de brazos', 'notes': 'Para los días sin tiempo. Con rodillas apoyadas si cuesta'},
+    ]},
 ]
 
 VIVIR_WEEK_PLAN = ['gym_a', 'cardio_caminata', 'fuerza_casa', 'gym_b', 'cardio_circuito', 'fuerza_casa', 'movilidad']
@@ -637,6 +646,22 @@ VIVIR_TIPS = [
 ]
 
 VIVIR_ROUTINE_KEYS = {r['key'] for r in VIVIR_ROUTINES}
+VIVIR_ROUTINE_KINDS = ['gym', 'fuerza', 'cardio', 'movilidad']
+# Rutina que ya no existe (una propia borrada): los días que la usaban conservan sus ítems.
+VIVIR_DELETED_ROUTINE = {'name': 'Rutina borrada', 'kind': 'movilidad', 'items': []}
+
+
+def _custom_routine_dict(r):
+    return {'key': f'u{r.id}', 'id': r.id, 'name': r.name, 'kind': r.kind, 'items': r.items, 'custom': True}
+
+
+def vivir_routine_for(user, key):
+    """Rutina por clave: una de VIVIR_ROUTINES o una propia ('u<id>'); None si no existe."""
+    fixed = next((r for r in VIVIR_ROUTINES if r['key'] == key), None)
+    if fixed or not key or not key.startswith('u') or not key[1:].isdigit():
+        return fixed
+    own = VivirRoutine.objects.filter(user=user, id=int(key[1:])).first()
+    return _custom_routine_dict(own) if own else None
 VIVIR_MEAL_TYPES = dict(VivirMeal.MEAL_TYPES)
 
 
@@ -828,6 +853,7 @@ def vivir_data(request):
         'body_weights': body_weights,
         'custom_exercises': [_custom_exercise_dict(e) for e in VivirExercise.objects.filter(user=request.user).order_by('name')],
         'custom_foods': [_custom_food_dict(f) for f in VivirFood.objects.filter(user=request.user).order_by('name')],
+        'custom_routines': [_custom_routine_dict(r) for r in VivirRoutine.objects.filter(user=request.user).order_by('name')],
         'last': last,
         'recent': recent,
     })
@@ -895,7 +921,7 @@ def vivir_session(request):
             session.water = max(0, min(30, int(data['water'] or 0)))
         if 'routine' in data:
             routine = data['routine'] or ''
-            if routine and routine not in VIVIR_ROUTINE_KEYS:
+            if routine and vivir_routine_for(request.user, routine) is None:
                 return JsonResponse({'error': 'Rutina inválida'}, status=400)
             if routine != session.routine:
                 session.items = None  # al cambiar de rutina vuelven sus ítems
@@ -954,6 +980,58 @@ def vivir_exercise_add(request):
         volume=str(data.get('volume') or '').strip()[:50], mode=mode,
     )
     return JsonResponse({'status': 'ok', 'exercise': _custom_exercise_dict(ex)})
+
+
+@_vivir_api()
+def vivir_routine_add(request):
+    """Crea una rutina propia: nombre, tipo (color) y ejercicios del catálogo (fijo + propios)."""
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({'error': 'JSON inválido'}, status=400)
+    name = str(data.get('name') or '').strip()[:60]
+    if not name:
+        return JsonResponse({'error': 'Falta el nombre'}, status=400)
+    taken = {r['name'].lower() for r in VIVIR_ROUTINES}
+    taken.update(n.lower() for n in VivirRoutine.objects.filter(user=request.user).values_list('name', flat=True))
+    if name.lower() in taken:
+        return JsonResponse({'error': 'Ya existe una rutina con ese nombre'}, status=400)
+    kind = data.get('kind') if data.get('kind') in VIVIR_ROUTINE_KINDS else 'fuerza'
+    raw = data.get('items')
+    if not isinstance(raw, list) or not raw:
+        return JsonResponse({'error': 'Elegí al menos un ejercicio'}, status=400)
+    if len(raw) > 30:
+        return JsonResponse({'error': 'Demasiados ejercicios (máximo 30)'}, status=400)
+    catalog = {e['name'].lower(): e['name'] for e in VIVIR_EXERCISES}
+    catalog.update({n.lower(): n for n in VivirExercise.objects.filter(user=request.user).values_list('name', flat=True)})
+    items = []
+    for it in raw:
+        ex = catalog.get(str((it or {}).get('ex') or '').strip().lower()) if isinstance(it, dict) else None
+        if not ex:
+            return JsonResponse({'error': 'Ejercicio desconocido'}, status=400)
+        item = {'ex': ex}
+        for key, size in (('volume', 50), ('notes', 255)):
+            value = str(it.get(key) or '').strip()[:size]
+            if value:
+                item[key] = value
+        items.append(item)
+    routine = VivirRoutine.objects.create(user=request.user, name=name, kind=kind, items=items)
+    return JsonResponse({'status': 'ok', 'routine': _custom_routine_dict(routine)})
+
+
+@_vivir_api(methods=('POST', 'DELETE'))
+def vivir_routine_delete(request, routine_id):
+    """Borra una rutina propia. Los días que la usaban sin cambios se quedan con sus ítems."""
+    routine = VivirRoutine.objects.filter(id=routine_id, user=request.user).first()
+    if routine is None:
+        return JsonResponse({'error': 'Rutina no encontrada'}, status=404)
+    from .vivir_mcp.services import routine_items  # services importa views
+    key = f'u{routine.id}'
+    sessions = VivirSession.objects.filter(user=request.user, routine=key, items__isnull=True)
+    if sessions.exists():
+        items = _clean_items(routine_items(request.user, key))
+        sessions.update(items=items)
+    routine.delete()
+    return JsonResponse({'status': 'ok'})
 
 
 @_vivir_api(methods=('POST', 'DELETE'))

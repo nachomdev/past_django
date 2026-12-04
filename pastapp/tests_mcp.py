@@ -95,6 +95,31 @@ class VivirServicesTests(TestCase):
         with self.assertRaises(services.VivirError):
             services.log_meal(self.user, description='Algo', meal_type='brunch')
 
+    def test_update_meal_changes_only_what_is_given(self):
+        meal = services.log_meal(self.user, description='Milanesa', kcal=300, portions=2, meal_type='almuerzo', date=MON)['meal']
+        out = services.update_meal(self.user, meal_id=meal['id'], portions=1)
+        self.assertEqual((out['before']['kcal'], out['meal']['kcal']), (600, 300))  # recalcula con 300 por porción
+        out = services.update_meal(self.user, meal_id=meal['id'], description='Milanesa con puré', kcal=520, protein=True)
+        self.assertEqual((out['meal']['description'], out['meal']['kcal'], out['meal']['protein'], out['meal']['meal_type']),
+                         ('Milanesa con puré', 520, True, 'almuerzo'))
+        self.assertEqual(VivirFood.objects.get(user=self.user, name='Milanesa con puré').kcal, 520)
+        out = services.update_meal(self.user, meal_id=meal['id'], date='2026-11-29', meal_type='cena')
+        self.assertEqual(out['day_eaten_kcal'], {'2026-11-29': 520, MON.isoformat(): 0})
+        with self.assertRaises(services.VivirError):
+            services.update_meal(self.user, meal_id=meal['id'])  # nada para cambiar
+        other = User.objects.create_user(username='otro')
+        with self.assertRaises(services.VivirError):
+            services.update_meal(other, meal_id=meal['id'], kcal=1)  # comida de otro usuario
+
+    def test_custom_routine_in_get_day(self):
+        from .models import VivirRoutine
+        r = VivirRoutine.objects.create(user=self.user, name='Brazos', kind='gym', items=[{'ex': 'Bíceps'}])
+        VivirSession.objects.create(user=self.user, date=MON, routine=f'u{r.id}')
+        day = services.get_day(self.user, MON)
+        self.assertEqual(day['routine']['name'], 'Brazos')
+        r.delete()
+        self.assertEqual(services.get_day(self.user, MON)['routine']['name'], 'Rutina borrada')
+
     def test_weight_reports_changes(self):
         services.log_weight(self.user, weight_kg=79.4, date='2026-11-20')
         out = services.log_weight(self.user, weight_kg='78,9', date=MON)
@@ -252,7 +277,7 @@ class McpEndToEndTests(TransactionTestCase):
                                               'clientInfo': {'name': 'test', 'version': '1'}})
         self.assertEqual(init['result']['serverInfo']['name'], 'vivir')
         names = {t['name'] for t in self.rpc(token, 'tools/list')['result']['tools']}
-        self.assertEqual(names, {'log_workout', 'log_meal', 'log_weight', 'get_day', 'get_range'})
+        self.assertEqual(names, {'log_workout', 'log_meal', 'update_meal', 'log_weight', 'get_day', 'get_range'})
 
         self.call(token, 'log_workout', {'ejercicio': 'Bici', 'minutos': 30, 'km': 12, 'kcal': 250, 'fecha': '2026-11-30'})
         self.call(token, 'log_meal', {'descripcion': 'Milanesa de pollo', 'tipo': 'almuerzo', 'fecha': '2026-11-30'})

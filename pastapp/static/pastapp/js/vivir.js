@@ -79,7 +79,11 @@
     // ---------- catálogo, rutinas y calorías ----------
     const catalog = () => (cycle ? cycle.custom_exercises : []).concat(cfg.exercises);
     const findEx = (name) => catalog().find((e) => e.name === name);
-    const routineBy = (key) => cfg.routines.find((r) => r.key === key);
+    // Rutinas fijas + las propias del usuario (clave 'u<id>'). Una propia borrada queda como
+    // "Rutina borrada": los días que la usaban conservan sus ítems guardados.
+    const allRoutines = () => cfg.routines.concat((cycle && cycle.custom_routines) || []);
+    const routineBy = (key) => allRoutines().find((r) => r.key === key) || { key, name: 'Rutina borrada', kind: 'movilidad', items: [] };
+    const ROUTINE_KINDS = [['fuerza', 'Fuerza'], ['gym', 'Gym'], ['cardio', 'Cardio'], ['movilidad', 'Movilidad']];
     const suggestedKey = (date) => cfg.weekPlan[weekdayIndex(date)];
     const routineKeyFor = (session, date) => (session && session.routine) || suggestedKey(date);
 
@@ -776,30 +780,84 @@
     function openRoutinePicker() {
         const current = routineKeyFor(day.session, selected);
         const sugKey = suggestedKey(selected);
-        const html = cfg.routines.map((r) => {
+        const html = `<button type="button" class="btn-ghost new-routine" id="rt-new">+ Crear rutina nueva</button>` + allRoutines().map((r) => {
             const items = resolveRoutine(r.key);
             const t = totals(items);
             const days = cfg.weekPlan.map((k, i) => (k === r.key ? WEEKDAYS[i] : null)).filter(Boolean);
             return `
-            <button type="button" class="card day-card routine-option kind-${r.kind} ${r.key === current ? 'is-selected' : ''}" data-key="${r.key}">
+            <div role="button" tabindex="0" class="card day-card routine-option kind-${r.kind} ${r.key === current ? 'is-selected' : ''}" data-key="${r.key}">
                 <div class="day-head">
                     <h3>${esc(r.name)}</h3>
                     ${r.key === current ? '<span class="chip">Elegida</span>' : r.key === sugKey ? '<span class="chip">Sugerida hoy</span>' : ''}
+                    ${r.custom ? `<button type="button" class="ex-remove rt-del" data-del="${r.id}" aria-label="Borrar la rutina ${esc(r.name)}" title="Borrar rutina">✕</button>` : ''}
                 </div>
-                <span class="routine-meta">${days.length ? `Toca: ${days.join(', ')}` : 'Alternativa'} · ≈ ${Math.round(t.minutes)} min · ≈ ${Math.round(t.kcal)} kcal</span>
+                <span class="routine-meta">${r.custom ? 'Tuya' : days.length ? `Toca: ${days.join(', ')}` : 'Alternativa'} · ≈ ${Math.round(t.minutes)} min · ≈ ${Math.round(t.kcal)} kcal</span>
                 <ul class="ex-list">${items.map((it) => `
                     <li><div class="ex-row"><span class="ex-name">${esc(it.name)}</span><span class="ex-vol">${esc(it.volume)}</span></div></li>`).join('')}
                 </ul>
-            </button>`;
+            </div>`;
         }).join('');
         openSheet('Elegir rutina', html, (body) => {
+            body.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && e.target.classList.contains('routine-option')) e.target.click();
+            });
             body.addEventListener('click', async (e) => {
+                if (e.target.closest('#rt-new')) return openRoutineCreator();
+                const del = e.target.closest('.rt-del');
+                if (del) {
+                    if (!confirm('¿Borrar esta rutina? Los días que ya la usaron conservan sus ejercicios.')) return;
+                    try {
+                        await api(urls.routineDelete + del.dataset.del, {});
+                        await refresh();
+                        await selectDate(selected); // el día puede haber usado esa rutina
+                        openRoutinePicker();
+                        toast('Rutina borrada');
+                    } catch (err) { toast(err.message, true); }
+                    return;
+                }
                 const opt = e.target.closest('.routine-option');
                 if (!opt) return;
                 const key = opt.dataset.key;
                 if (day.session.items && key !== current && !confirm('Este día tiene cambios o registros. Al cambiar de rutina se pierden. ¿Seguir?')) return;
                 closeSheet();
                 await saveSession(selected, { routine: key === sugKey ? '' : key }, `Rutina: ${routineBy(key).name}`);
+            });
+        });
+    }
+
+    // Crear rutina propia: nombre, tipo y ejercicios. Arranca con los ejercicios de este día
+    // marcados (así se puede armar el día con "+ Agregar ítem" y guardarlo como rutina).
+    function openRoutineCreator() {
+        const dayItems = itemsFor(day.session, selected).filter((it) => findEx(it.name));
+        const inDay = new Map(dayItems.map((it) => [it.name, it]));
+        const rest = catalog().filter((e) => !inDay.has(e.name));
+        const row = (name, vol, checked) => `
+            <label class="rt-ex"><input type="checkbox" value="${esc(name)}" data-vol="${esc(vol || '')}" ${checked ? 'checked' : ''}>
+                <span>${esc(name)}</span><small class="muted">${esc(vol || '')}</small></label>`;
+        openSheet('Nueva rutina', `
+            <form class="picked" id="rt-form" autocomplete="off">
+                <div class="field"><label for="rt-name">Nombre</label><input type="text" id="rt-name" class="input" maxlength="60" required placeholder="Ej: Brazos rápida"></div>
+                <div class="field"><label for="rt-kind">Tipo</label>
+                    <select id="rt-kind" class="input">${ROUTINE_KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+                </div>
+                ${dayItems.length ? `<span class="section-label">Del día</span>${dayItems.map((it) => row(it.name, it.volume, true)).join('')}` : ''}
+                <span class="section-label">Más ejercicios</span>
+                ${rest.map((e) => row(e.name, e.volume, false)).join('')}
+                <button type="submit" class="btn">Crear y usar hoy</button>
+                <div class="form-error" id="rt-error"></div>
+            </form>`, (body) => {
+            const q = (sel) => body.querySelector(sel);
+            q('#rt-name').focus();
+            q('#rt-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const items = [...body.querySelectorAll('.rt-ex input:checked')].map((c) => ({ ex: c.value, volume: c.dataset.vol }));
+                if (!items.length) { q('#rt-error').textContent = 'Elegí al menos un ejercicio.'; return; }
+                try {
+                    const res = await api(urls.routine, { name: q('#rt-name').value.trim(), kind: q('#rt-kind').value, items });
+                    cycle.custom_routines = (cycle.custom_routines || []).concat(res.routine);
+                    closeSheet();
+                    await saveSession(selected, { routine: res.routine.key }, `Rutina creada: ${res.routine.name}`);
+                } catch (err) { q('#rt-error').textContent = err.message; }
             });
         });
     }

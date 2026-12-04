@@ -17,8 +17,8 @@ from django.utils import timezone
 
 from ..models import VivirBodyWeight, VivirExercise, VivirFood, VivirMeal, VivirPlan, VivirSession
 from ..views import (
-    VIVIR_EXERCISES, VIVIR_FOOD_NAMES, VIVIR_FOODS, VIVIR_MEAL_TYPES, VIVIR_ROUTINES,
-    VIVIR_WEEK_PLAN, _clean_items, met_for_load,
+    VIVIR_DELETED_ROUTINE, VIVIR_EXERCISES, VIVIR_FOOD_NAMES, VIVIR_FOODS, VIVIR_MEAL_TYPES,
+    VIVIR_WEEK_PLAN, _clean_items, met_for_load, vivir_routine_for,
 )
 
 DEFAULT_BODY_WEIGHT = 70
@@ -29,7 +29,6 @@ MIN_MEALS_FOR_BALANCE = 3
 MAX_RANGE_DAYS = 93
 DEFAULT_MET = {'reps': 3.5, 'cardio': 6.0, 'free': 4.0}
 WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
-ROUTINES = {r['key']: r for r in VIVIR_ROUTINES}
 
 
 class VivirError(ValueError):
@@ -105,9 +104,14 @@ def routine_key(session, day):
     return (session.routine if session and session.routine else '') or VIVIR_WEEK_PLAN[day.weekday()]
 
 
+def routine_info(user, key):
+    """Rutina fija o propia; una propia borrada queda como 'Rutina borrada' sin ítems."""
+    return vivir_routine_for(user, key) or {'key': key, **VIVIR_DELETED_ROUTINE}
+
+
 def routine_items(user, key):
     items = []
-    for it in ROUTINES[key]['items']:
+    for it in routine_info(user, key)['items']:
         ex = _find_exercise(user, it['ex']) or {'name': it['ex'], 'met': 3, 'minutes': 10, 'volume': ''}
         items.append(_make_item(ex, it.get('volume') or ex.get('volume', ''), it.get('notes', '')))
     return items
@@ -260,18 +264,9 @@ def log_meal(user, *, description, kcal=None, protein=None, meal_type=None, port
     if meal_type in (None, ''):
         hour = local_now().hour
         meal_type = 'desayuno' if hour < 11 else 'almuerzo' if hour < 15 else 'merienda' if hour < 19 else 'cena'
-    meal_type = str(meal_type).strip().lower()
-    if meal_type == 'colación':
-        meal_type = 'snack'
-    if meal_type not in VIVIR_MEAL_TYPES:
-        raise VivirError(f'Tipo de comida inválido: {meal_type}. Opciones: {", ".join(VIVIR_MEAL_TYPES)}.')
+    meal_type = _meal_type(meal_type)
     kcal = _number(kcal, int, 0, 10000, 'Calorías')
-    try:
-        portions = Decimal(str(1 if portions in (None, '') else portions).replace(',', '.'))
-    except InvalidOperation:
-        raise VivirError(f'Porciones inválidas: {portions!r}') from None
-    if not portions.is_finite() or not Decimal('0.25') <= portions <= 20:
-        raise VivirError('Porciones inválidas (0,25 a 20).')
+    portions = _portions(portions)
 
     known = next((f for f in VIVIR_FOODS if f['name'].lower() == description.lower()), None)
     own = VivirFood.objects.filter(user=user, name__iexact=description).first()
@@ -285,7 +280,7 @@ def log_meal(user, *, description, kcal=None, protein=None, meal_type=None, port
     meal = VivirMeal.objects.create(
         user=user, date=day, meal_type=meal_type, description=description,
         kcal=round(kcal * portions) if kcal is not None else None,
-        portions=portions.quantize(Decimal('0.01')), protein=bool(protein),
+        portions=portions, protein=bool(protein),
     )
     if description.lower() not in VIVIR_FOOD_NAMES:  # comida nueva: queda en la lista del usuario
         food = own or VivirFood(user=user, name=description)
@@ -297,6 +292,73 @@ def log_meal(user, *, description, kcal=None, protein=None, meal_type=None, port
     out['kcal_source'] = 'lista' if kcal_from_list else 'indicada' if kcal is not None else 'sin dato'
     return {'status': 'registrada', 'date': day.isoformat(), 'meal': out,
             'day_eaten_kcal': sum(m.kcal or 0 for m in VivirMeal.objects.filter(user=user, date=day))}
+
+
+def _portions(value):
+    try:
+        portions = Decimal(str(1 if value in (None, '') else value).replace(',', '.'))
+    except InvalidOperation:
+        raise VivirError(f'Porciones inválidas: {value!r}') from None
+    if not portions.is_finite() or not Decimal('0.25') <= portions <= 20:
+        raise VivirError('Porciones inválidas (0,25 a 20).')
+    return portions.quantize(Decimal('0.01'))
+
+
+def _meal_type(value):
+    meal_type = str(value).strip().lower()
+    if meal_type == 'colación':
+        meal_type = 'snack'
+    if meal_type not in VIVIR_MEAL_TYPES:
+        raise VivirError(f'Tipo de comida inválido: {meal_type}. Opciones: {", ".join(VIVIR_MEAL_TYPES)}.')
+    return meal_type
+
+
+def update_meal(user, *, meal_id, description=None, kcal=None, protein=None, meal_type=None, portions=None, date=None):
+    """Corrige una comida ya anotada (id de get_day / get_range): qué se comió, kcal por porción,
+    proteína, porciones, tipo o fecha. Lo que no se indica queda igual; si cambian las porciones
+    sin kcal nuevas, el total se recalcula con las kcal por porción que tenía."""
+    meal = VivirMeal.objects.filter(user=user, id=meal_id).first()
+    if meal is None:
+        raise VivirError(f'No hay ninguna comida con id {meal_id}. Los id salen de get_day o get_range.')
+    if all(v is None for v in (description, kcal, protein, meal_type, portions, date)):
+        raise VivirError('Indicá qué cambiar (descripción, kcal, proteína, porciones, tipo o fecha).')
+    before = _meal_out(meal)
+    before['date'] = meal.date.isoformat()
+    old_day = meal.date
+
+    if description is not None:
+        description = str(description).strip()[:200]
+        if not description:
+            raise VivirError('La descripción no puede quedar vacía.')
+        meal.description = description
+    if meal_type is not None:
+        meal.meal_type = _meal_type(meal_type)
+    if date is not None:
+        meal.date = parse_date(date)
+    kcal = _number(kcal, int, 0, 10000, 'Calorías')
+    old_portions = meal.portions
+    if portions is not None:
+        meal.portions = _portions(portions)
+    per_portion = kcal if kcal is not None else (meal.kcal / old_portions if meal.kcal is not None else None)
+    if per_portion is not None:
+        meal.kcal = round(per_portion * meal.portions)
+    if protein is not None:
+        meal.protein = bool(protein)
+    meal.save()
+
+    # Como al anotar: una comida que no está en las sugeridas queda en la lista con sus datos nuevos.
+    if (description is not None or kcal is not None or protein is not None) and meal.description.lower() not in VIVIR_FOOD_NAMES:
+        food = VivirFood.objects.filter(user=user, name__iexact=meal.description).first() or VivirFood(user=user, name=meal.description)
+        if per_portion is not None:
+            food.kcal = round(per_portion)
+        food.protein = meal.protein
+        food.save()
+
+    after = _meal_out(meal)
+    after['date'] = meal.date.isoformat()
+    days = sorted({old_day, meal.date})
+    return {'status': 'modificada', 'before': before, 'meal': after,
+            'day_eaten_kcal': {d.isoformat(): sum(m.kcal or 0 for m in VivirMeal.objects.filter(user=user, date=d)) for d in days}}
 
 
 def log_weight(user, *, weight_kg, date=None, notes=''):
@@ -356,7 +418,7 @@ def _day_dict(user, day, session, meals, kg, weight_entry):
     return {
         'date': day.isoformat(),
         'weekday': WEEKDAYS[day.weekday()],
-        'routine': {'key': key, 'name': ROUTINES[key]['name'], 'chosen': bool(session and session.routine)},
+        'routine': {'key': key, 'name': routine_info(user, key)['name'], 'chosen': bool(session and session.routine)},
         'training': {
             'done': done,
             'minutes': (session.minutes if session and session.minutes else round(sum(it.get('minutes') or 0 for it in items))),

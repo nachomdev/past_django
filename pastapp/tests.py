@@ -219,3 +219,29 @@ class VivirTests(TestCase):
         names = {e['name'] for e in VIVIR_EXERCISES}
         self.assertTrue({'Plancha', 'Giros de torso con disco'} <= names)
         self.assertNotIn('Plancha + giros de torso con disco', names)
+
+    def test_custom_routine_create_use_and_delete(self):
+        bad = self.post('vivir_routine_add', {'name': 'Brazos', 'items': [{'ex': 'No existe'}]})
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(self.post('vivir_routine_add', {'name': 'Brazos', 'items': []}).status_code, 400)
+        self.assertEqual(self.post('vivir_routine_add', {'name': 'gym a', 'items': [{'ex': 'Bíceps'}]}).status_code, 400)
+        res = self.post('vivir_routine_add', {'name': 'Brazos', 'kind': 'gym', 'items': [
+            {'ex': 'bíceps', 'volume': '4 × 10'}, {'ex': '100 flexiones de brazos'}]}).json()['routine']
+        self.assertEqual((res['key'][0], res['kind'], res['items'][0]), ('u', 'gym', {'ex': 'Bíceps', 'volume': '4 × 10'}))
+        self.assertEqual(self.client.get(reverse('vivir_data')).json()['custom_routines'][0]['name'], 'Brazos')
+        self.assertEqual(self.post('vivir_session', {'date': '2026-11-18', 'routine': res['key']}).json()['session']['routine'], res['key'])
+        self.assertEqual(self.post('vivir_session', {'date': '2026-11-18', 'routine': 'u99999'}).status_code, 400)
+        # Al borrarla, el día que la usaba se queda con sus ejercicios.
+        self.assertEqual(self.client.post(reverse('vivir_routine_delete', args=[res['id']])).status_code, 200)
+        session = VivirSession.objects.get(user=self.user, date='2026-11-18')
+        self.assertEqual([it['name'] for it in session.items], ['Bíceps', '100 flexiones de brazos'])
+        self.assertEqual(session.items[0]['volume'], '4 × 10')
+        self.assertEqual(self.client.post(reverse('vivir_routine_delete', args=[res['id']])).status_code, 404)
+
+    def test_quick_push_up_routines(self):
+        from .views import VIVIR_ROUTINES
+        keys = {r['key']: r for r in VIVIR_ROUTINES}
+        self.assertEqual(keys['flexiones_100']['items'][0]['ex'], '100 flexiones de brazos')
+        self.assertEqual(keys['flexiones_200']['items'][0]['ex'], '200 flexiones de brazos')
+        self.assertEqual(self.post('vivir_session', {'date': '2026-11-18', 'routine': 'flexiones_200'}).status_code, 200)
+

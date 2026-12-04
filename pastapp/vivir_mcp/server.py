@@ -35,6 +35,7 @@ INSTRUCTIONS = """Vivir es la app personal de entrenamiento, comidas y peso del 
 - Antes de anotar, si hace falta contexto, consultá el día con get_day.
 - kcal de ejercicio: se estiman con MET y el peso corporal, salvo que el usuario dé las de la máquina (parámetro kcal).
 - kcal de comida: por porción; si la comida ya es conocida y no se indican, se usan las guardadas.
+- Para corregir una comida ya anotada usá update_meal con su id (sale de get_day o get_range); no la anotes de nuevo.
 - get_range sirve para resúmenes semanales o mensuales (hasta 93 días)."""
 
 Fecha = Annotated[str | None, Field(description="Fecha AAAA-MM-DD, 'hoy' o 'ayer'. Vacío = hoy.")]
@@ -139,6 +140,22 @@ def create_server() -> MCPServer:
         """Registra una comida con sus calorías y si tiene proteína. Las comidas nuevas quedan en la lista del usuario."""
         return await _call(ctx, 'log_meal', services.log_meal, description=descripcion, kcal=kcal, protein=proteina,
                            meal_type=tipo, portions=porciones, date=fecha)
+
+    @server.tool(annotations=ToolAnnotations(title='Corregir comida', read_only_hint=False, destructive_hint=True, idempotent_hint=True))
+    async def update_meal(
+        ctx: Context,
+        id: Annotated[int, Field(ge=1, description='Id de la comida, como lo devuelven get_day o get_range.')],
+        descripcion: Annotated[str | None, Field(min_length=1, max_length=200, description='Qué se comió (componentes), p. ej. "Milanesa con puré".')] = None,
+        kcal: Annotated[int | None, Field(ge=0, le=10000, description='Calorías por porción nuevas.')] = None,
+        proteina: Annotated[bool | None, Field(description='Si la comida aporta proteína.')] = None,
+        tipo: Annotated[Literal['desayuno', 'almuerzo', 'merienda', 'cena', 'snack'] | None, Field(description='Comida del día.')] = None,
+        porciones: Annotated[float | None, Field(ge=0.25, le=20, description='Cantidad de porciones. Sin kcal nuevas, el total se recalcula con las kcal por porción que tenía.')] = None,
+        fecha: Annotated[str | None, Field(description="Mover a otra fecha: AAAA-MM-DD, 'hoy' o 'ayer'.")] = None,
+    ) -> dict[str, Any]:
+        """Corrige una comida ya anotada: descripción, kcal por porción, proteína, porciones, tipo o fecha.
+        Solo cambia lo que se indica. Devuelve cómo estaba y cómo quedó."""
+        return await _call(ctx, 'update_meal', services.update_meal, meal_id=id, description=descripcion, kcal=kcal,
+                           protein=proteina, meal_type=tipo, portions=porciones, date=fecha)
 
     @server.tool(annotations=ToolAnnotations(title='Anotar peso', read_only_hint=False, destructive_hint=False, idempotent_hint=True))
     async def log_weight(
