@@ -1,0 +1,67 @@
+{
+  "_comment": "Config de la app Desafio do Torcedor. La sirve /torcedor/config.json tal cual (sin claves que empiecen con '_'). Colores aproximados: revisar contra el escudo oficial. news_query sigue la sintaxis de Google News (comillas, OR, -exclusión).",
+  "config_version": 1,
+  "min_app_version": 1,
+  "season": 2026,
+  "features": {
+    "news": true,
+    "quem_e": true,
+    "ranking": true
+  },
+  "games": [
+    {"id": "quem-e", "max_attempts": 6}
+  ],
+  "ranking": {
+    "min_plays": 10
+  },
+  "squads": {
+    "path": "/static/torcedor/squads.json",
+    "fallback_path": "/torcedor/squads.json"
+  },
+  "google_news": {
+    "rss_url": "https://news.google.com/rss/search?q={query}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+  },
+  "admob_pub_id": "pub-0000000000000000",
+  "clubs": [
+    {"slug": "athletico-pr", "name": "Athletico Paranaense", "qid": "Q506832", "primary_color": "#C8102E", "secondary_color": "#000000",
+     "news_query": "\"Athletico Paranaense\" OR \"Athletico-PR\" OR \"Furacão\" -\"Atlético-MG\" -\"Atlético Mineiro\" -\"Atlético-GO\" -\"Atlético de Madrid\""},
+    {"slug": "atletico-mg", "name": "Atlético Mineiro", "qid": "Q270995", "primary_color": "#000000", "secondary_color": "#FFFFFF",
+     "news_query": "\"Atlético Mineiro\" OR \"Atlético-MG\" -Athletico -\"Athletico-PR\" -\"Atlético-GO\" -\"Atlético de Madrid\""},
+    {"slug": "bahia", "name": "Bahia", "qid": "Q198032", "primary_color": "#006CB5", "secondary_color": "#ED3237",
+     "news_query": "\"Esporte Clube Bahia\" OR \"EC Bahia\" OR (Bahia futebol tricolor) -governo -eleição -chuva -\"Juazeirense\""},
+    {"slug": "botafogo", "name": "Botafogo", "qid": "Q80958", "primary_color": "#000000", "secondary_color": "#FFFFFF",
+     "news_query": "(Botafogo futebol) OR \"Botafogo de Futebol e Regatas\" -\"Botafogo-SP\" -\"Botafogo-PB\" -\"Botafogo de Ribeirão\" -bairro -metrô"},
+    {"slug": "bragantino", "name": "Red Bull Bragantino", "qid": "Q541744", "primary_color": "#E30613", "secondary_color": "#FFFFFF",
+     "news_query": "\"Red Bull Bragantino\" OR \"RB Bragantino\" OR \"Massa Bruta\""},
+    {"slug": "chapecoense", "name": "Chapecoense", "qid": "Q2536715", "primary_color": "#00843D", "secondary_color": "#FFFFFF",
+     "news_query": "Chapecoense"},
+    {"slug": "corinthians", "name": "Corinthians", "qid": "Q35933", "primary_color": "#000000", "secondary_color": "#FFFFFF",
+     "news_query": "Corinthians -\"Corinthians-AL\" -\"Corinthians de Presidente Prudente\""},
+    {"slug": "coritiba", "name": "Coritiba", "qid": "Q478317", "primary_color": "#00544D", "secondary_color": "#FFFFFF",
+     "news_query": "Coritiba -\"Coritiba Crocodiles\""},
+    {"slug": "cruzeiro", "name": "Cruzeiro", "qid": "Q188277", "primary_color": "#2F529E", "secondary_color": "#FFFFFF",
+     "news_query": "(Cruzeiro futebol) OR \"Cruzeiro Esporte Clube\" -\"Cruzeiro do Sul\" -\"Cruzeiro-RS\" -navio"},
+    {"slug": "flamengo", "name": "Flamengo", "qid": "Q17479", "primary_color": "#C3281E", "secondary_color": "#000000",
+     "news_query": "Flamengo -\"Flamengo-PI\" -\"praia do Flamengo\" -\"Aterro do Flamengo\""},
+    {"slug": "fluminense", "name": "Fluminense", "qid": "Q80987", "primary_color": "#7A0026", "secondary_color": "#00613C",
+     "news_query": "Fluminense -\"Fluminense-PI\" -\"Fluminense de Feira\""},
+    {"slug": "gremio", "name": "Grêmio", "qid": "Q221695", "primary_color": "#0D80BF", "secondary_color": "#000000",
+     "news_query": "Grêmio -Novorizontino -\"Grêmio Prudente\" -\"Grêmio Anápolis\" -\"grêmio estudantil\" -\"grêmio recreativo\""},
+    {"slug": "internacional", "name": "Internacional", "qid": "Q80845", "primary_color": "#E5050F", "secondary_color": "#FFFFFF",
+     "news_query": "\"Sport Club Internacional\" OR \"SC Internacional\" OR (Internacional Colorado futebol) OR (Inter Beira-Rio) -\"Internacional de Limeira\" -\"Inter de Milão\" -\"Inter Miami\" -\"Internacional de Lages\""},
+    {"slug": "mirassol", "name": "Mirassol", "qid": "Q2622870", "primary_color": "#FFD100", "secondary_color": "#00843D",
+     "news_query": "(Mirassol futebol) OR \"Mirassol FC\" OR \"Mirassol Futebol Clube\""},
+    {"slug": "palmeiras", "name": "Palmeiras", "qid": "Q80964", "primary_color": "#006437", "secondary_color": "#FFFFFF",
+     "news_query": "Palmeiras -\"Palmeiras de Goiás\" -\"Palmeiras-BA\""},
+    {"slug": "remo", "name": "Remo", "qid": "Q2552872", "primary_color": "#00205B", "secondary_color": "#FFFFFF",
+     "news_query": "\"Clube do Remo\" OR (Remo futebol Belém) OR (Remo Leão Azul) -remada -canoagem -olímpico -\"remo olímpico\" -regata"},
+    {"slug": "santos", "name": "Santos", "qid": "Q80955", "primary_color": "#000000", "secondary_color": "#FFFFFF",
+     "news_query": "\"Santos FC\" OR \"Santos Futebol Clube\" OR (Santos Peixe Vila Belmiro) -\"Porto de Santos\" -porto -\"Santos-AP\" -\"Prefeitura de Santos\""},
+    {"slug": "sao-paulo", "name": "São Paulo", "qid": "Q38568", "primary_color": "#E30613", "secondary_color": "#000000",
+     "news_query": "\"São Paulo FC\" OR \"São Paulo Futebol Clube\" OR (\"São Paulo\" tricolor Morumbis) OR (\"São Paulo\" futebol Brasileirão) -prefeitura -governo -trânsito -metrô"},
+    {"slug": "vasco", "name": "Vasco da Gama", "qid": "Q5014111", "primary_color": "#000000", "secondary_color": "#FFFFFF",
+     "news_query": "(Vasco futebol) OR \"Vasco da Gama\" OR (Vasco São Januário) -navegador -\"Vasco-AC\" -Portugal"},
+    {"slug": "vitoria", "name": "Vitória", "qid": "Q274465", "primary_color": "#E30613", "secondary_color": "#000000",
+     "news_query": "\"Esporte Clube Vitória\" OR \"EC Vitória\" OR (Vitória Barradão) OR (Vitória \"Leão da Barra\") -\"Vitória-ES\" -\"Vitória de Guimarães\" -\"Vitória SC\" -\"Vitória de Setúbal\" -\"Vitória da Conquista\""}
+  ]
+}

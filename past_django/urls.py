@@ -17,7 +17,11 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 
+from torcedor import views as torcedor_views
+
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('app-ads.txt', torcedor_views.app_ads_txt, name='app_ads_txt'),
+    path('torcedor/', include('torcedor.urls')),
     path('', include('pastapp.urls')),
 ]

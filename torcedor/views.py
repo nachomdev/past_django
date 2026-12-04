@@ -1,0 +1,176 @@
+"""Endpoints de Desafio do Torcedor. Todo es opcional para la app: si algo falla, juega con su
+snapshot local y oculta el ranking."""
+
+import datetime
+import hashlib
+import json
+import logging
+import re
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.shortcuts import render
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
+
+from . import conf
+from .models import DailyClubStat, ResultSubmission
+
+logger = logging.getLogger('torcedor')
+
+INSTALL_ID_RE = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
+CONTACT_EMAIL = 'astunino@gmail.com'
+LEGAL_UPDATED = '4 de dezembro de 2026'
+
+
+def error(message, status=400):
+    return JsonResponse({'error': message}, status=status)
+
+
+def install_hash(install_id):
+    """El install_id es un UUID aleatorio del celular: con un sha256 alcanza para no guardarlo."""
+    return hashlib.sha256(f'torcedor:{install_id}'.encode()).hexdigest()
+
+
+def parse_date(value):
+    try:
+        return datetime.date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+@require_GET
+def config_json(request):
+    response = JsonResponse(conf.public_config(), json_dumps_params={'ensure_ascii': False})
+    response['Cache-Control'] = 'public, max-age=3600'
+    return response
+
+
+@require_GET
+def squads_json(request):
+    """Respaldo de /static/torcedor/squads.json (en producción lo sirve nginx)."""
+    path = settings.TORCEDOR_DATA_DIR / 'squads.json'
+    if not path.is_file():
+        raise Http404('squads.json todavía no fue generado')
+    response = FileResponse(open(path, 'rb'), content_type='application/json')
+    response['Cache-Control'] = 'public, max-age=3600'
+    return response
+
+
+@csrf_exempt
+@require_POST
+def api_result(request):
+    ip_limit, ip_window = conf.setting('RATE_LIMIT_IP')
+    if conf.rate_limited(f'ip:{conf.client_ip(request)}', ip_limit, ip_window):
+        return error('rate limit', 429)
+
+    try:
+        data = json.loads(request.body)
+    except (ValueError, UnicodeDecodeError):
+        return error('JSON inválido')
+    if not isinstance(data, dict):
+        return error('JSON inválido')
+
+    install_id = data.get('install_id')
+    if not isinstance(install_id, str) or not INSTALL_ID_RE.match(install_id):
+        return error('install_id inválido')
+    ihash = install_hash(install_id)
+
+    inst_limit, inst_window = conf.setting('RATE_LIMIT_INSTALL')
+    if conf.rate_limited(f'install:{ihash}', inst_limit, inst_window):
+        return error('rate limit', 429)
+
+    game = conf.games_by_id().get(data.get('game'))
+    if game is None:
+        return error('game inválido')
+    club = data.get('club')
+    if club not in conf.clubs_by_slug():
+        return error('club inválido')
+    solved = data.get('solved')
+    if not isinstance(solved, bool):
+        return error('solved inválido')
+    attempts = data.get('attempts')
+    if isinstance(attempts, bool) or not isinstance(attempts, int) or not 1 <= attempts <= game['max_attempts']:
+        return error('attempts inválido')
+    day = parse_date(data.get('date'))
+    if day is None:
+        return error('date inválida')
+    if abs((day - conf.today_sp()).days) > 1:
+        return error('date fuera de rango')
+
+    try:
+        with transaction.atomic():
+            ResultSubmission.objects.create(install_hash=ihash, date=day, game=game['id'])
+            stat, _ = DailyClubStat.objects.get_or_create(date=day, game=game['id'], club=club)
+            DailyClubStat.objects.filter(pk=stat.pk).update(
+                plays=F('plays') + 1,
+                solved=F('solved') + (1 if solved else 0),
+                attempts_sum=F('attempts_sum') + (attempts if solved else 0),
+            )
+    except IntegrityError:
+        return JsonResponse({'status': 'duplicate'})
+    return JsonResponse({'status': 'ok'})
+
+
+@require_GET
+def api_ranking(request):
+    games = conf.games_by_id()
+    game_id = request.GET.get('game') or next(iter(games))
+    if game_id not in games:
+        return error('game inválido')
+    today = conf.today_sp()
+    day = parse_date(request.GET.get('date')) if request.GET.get('date') else today
+    if day is None:
+        return error('date inválida')
+    if day > today + datetime.timedelta(days=1):
+        return error('date fuera de rango')
+
+    key = f'ranking:{game_id}:{day.isoformat()}'
+    payload = conf.cache().get(key)
+    if payload is None:
+        payload = build_ranking(day, game_id)
+        conf.cache().set(key, payload, conf.setting('RANKING_CACHE_SECONDS'))
+    response = JsonResponse(payload, json_dumps_params={'ensure_ascii': False})
+    response['Cache-Control'] = f"public, max-age={conf.setting('RANKING_CACHE_SECONDS')}"
+    return response
+
+
+def build_ranking(day, game_id):
+    min_plays = conf.load_config()['ranking']['min_plays']
+    clubs = conf.clubs_by_slug()
+    rows = []
+    for s in DailyClubStat.objects.filter(date=day, game=game_id, plays__gte=min_plays):
+        if s.club not in clubs:
+            continue
+        rows.append({
+            'club': s.club,
+            'name': clubs[s.club]['name'],
+            'plays': s.plays,
+            'solved_pct': round(100 * s.solved / s.plays, 1),
+            'avg_attempts': round(s.attempts_sum / s.solved, 2) if s.solved else None,
+        })
+    rows.sort(key=lambda r: (-r['solved_pct'], r['avg_attempts'] if r['avg_attempts'] is not None else 99, -r['plays']))
+    return {'date': day.isoformat(), 'game': game_id, 'min_plays': min_plays, 'clubs': rows}
+
+
+def legal_context():
+    return {'contact_email': CONTACT_EMAIL, 'updated': LEGAL_UPDATED}
+
+
+@require_GET
+def privacidade(request):
+    return render(request, 'torcedor/privacidade.html', legal_context())
+
+
+@require_GET
+def termos(request):
+    return render(request, 'torcedor/termos.html', legal_context())
+
+
+@require_GET
+def app_ads_txt(request):
+    pub_id = conf.load_config()['admob_pub_id']
+    # f08c47fec0942fa0 es el ID público de Google en el registro de autoridades de certificación (TAG).
+    return HttpResponse(f'google.com, {pub_id}, DIRECT, f08c47fec0942fa0\n', content_type='text/plain')

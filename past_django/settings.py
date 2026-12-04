@@ -42,7 +42,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'pastapp'
+    'pastapp',
+    'torcedor',
 ]
 
 MIDDLEWARE = [
@@ -154,3 +155,35 @@ LOGGING = {
     'handlers': {'console': {'class': 'logging.StreamHandler', 'formatter': 'simple'}},
     'loggers': {'pastapp.mcp': {'handlers': ['console'], 'level': 'INFO', 'propagate': False}},
 }
+
+# ---------------------------------------------------------------------------
+# Desafio do Torcedor (app torcedor, todo bajo /torcedor/). Backend mínimo de la app Android.
+# ---------------------------------------------------------------------------
+# Cache con nombre propio (no toca el default): en disco para que el rate limit y el ranking
+# se compartan entre los workers de gunicorn.
+CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    'torcedor': {
+        'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+        'LOCATION': os.environ.get('TORCEDOR_CACHE_DIR', str(BASE_DIR / 'var' / 'torcedor_cache')),
+        'OPTIONS': {'MAX_ENTRIES': 5000},
+    },
+}
+# Dónde update_squads escribe squads.json. En producción, dentro de STATIC_ROOT (lo sirve nginx
+# en /static/torcedor/squads.json); en local, var/torcedor (lo sirve /torcedor/squads.json).
+# (En Windows '/var/www/...' se resolvería a C:\var\www\..., por eso el chequeo de plataforma.)
+import sys  # noqa: E402
+_static_root = Path(STATIC_ROOT)
+TORCEDOR_DATA_DIR = Path(os.environ.get('TORCEDOR_DATA_DIR') or (
+    _static_root / 'torcedor' if sys.platform != 'win32' and _static_root.is_dir() else BASE_DIR / 'var' / 'torcedor'))
+TORCEDOR = {
+    'TIME_ZONE': 'America/Sao_Paulo',
+    'CONFIG_FILE': BASE_DIR / 'torcedor' / 'config' / 'torcedor.json',
+    'USER_AGENT': 'DesafioTorcedor/0.1 (contacto: astunino@gmail.com)',
+    # Rate limits de POST /torcedor/api/result: (pedidos, ventana en segundos).
+    'RATE_LIMIT_IP': (120, 3600),
+    'RATE_LIMIT_INSTALL': (20, 3600),
+    'RANKING_CACHE_SECONDS': 300,
+    'SUBMISSION_RETENTION_DAYS': 14,
+}
+LOGGING['loggers']['torcedor'] = {'handlers': ['console'], 'level': 'INFO', 'propagate': False}

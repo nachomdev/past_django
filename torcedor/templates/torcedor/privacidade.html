@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de Privacidade — Desafio do Torcedor</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; line-height: 1.6; color: #1d1d1f; }
+    h1 { font-size: 1.6rem; margin-bottom: .25rem; } h2 { font-size: 1.15rem; margin-top: 2rem; }
+    .meta { color: #666; font-size: .9rem; } a { color: #0b6b3a; }
+  </style>
+</head>
+<body>
+  <h1>Política de Privacidade</h1>
+  <p class="meta">Desafio do Torcedor · Última atualização: {{ updated }}</p>
+
+  <p>Esta política explica quais dados o aplicativo <strong>Desafio do Torcedor</strong> trata, por que e quais são os seus direitos, de acordo com a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018).</p>
+
+  <h2>1. Sem conta, sem cadastro</h2>
+  <p>O aplicativo não pede nome, e-mail, telefone nem qualquer cadastro. Não existe login.</p>
+
+  <h2>2. Identificador anônimo de instalação</h2>
+  <p>Na primeira vez que você abre o app, ele gera um identificador aleatório (<em>install_id</em>) que fica apenas no seu aparelho. Ele não está ligado à sua identidade nem a outros apps. Quando você envia o resultado de um desafio, o servidor recebe esse identificador e guarda somente um <em>hash</em> criptográfico dele, usado para evitar que o mesmo resultado seja contado duas vezes. Esses registros são apagados automaticamente em até 14 dias. Se você desinstalar o app ou apagar os dados dele, um novo identificador será gerado.</p>
+
+  <h2>3. Resultados e ranking</h2>
+  <p>Ao enviar um resultado, o app informa a data, o jogo, o clube escolhido, se você acertou e em quantas tentativas. O servidor soma esses dados por dia e por clube (por exemplo, "120 partidas de torcedores do clube X, 64% de acerto"). O ranking mostra apenas esses totais agregados: nenhum resultado individual é publicado. Suas sequências (rachas) e histórico ficam guardados só no seu aparelho.</p>
+
+  <h2>4. Endereço IP</h2>
+  <p>Como qualquer site, o servidor recebe o endereço IP da conexão. Ele é usado apenas para limitar abusos (limite de envios por hora), fica em memória temporária por no máximo uma hora e não é associado aos resultados.</p>
+
+  <h2>5. Publicidade (Google AdMob)</h2>
+  <p>O app exibe anúncios através do Google AdMob. Para isso, o SDK do AdMob pode coletar o identificador de publicidade do seu aparelho (ID de publicidade do Android), dados aproximados de localização derivados do IP, informações do aparelho e interações com os anúncios, com finalidades de exibição, medição e prevenção de fraude. Esse tratamento é feito pelo Google conforme a <a href="https://policies.google.com/privacy?hl=pt-BR" rel="noopener">Política de Privacidade do Google</a> e a página <a href="https://policies.google.com/technologies/partner-sites?hl=pt-BR" rel="noopener">Como o Google usa informações de sites ou apps que usam nossos serviços</a>.</p>
+  <p>Você pode redefinir ou excluir o ID de publicidade e desativar a personalização de anúncios nas configurações do Android (Configurações › Google › Anúncios, ou Configurações › Privacidade › Anúncios, conforme o aparelho). Quando exigido, o app pede o seu consentimento antes de exibir anúncios personalizados.</p>
+
+  <h2>6. Notícias</h2>
+  <p>As notícias são buscadas diretamente pelo seu aparelho no Google Notícias, sem passar pelo nosso servidor. Ao abrir uma notícia, você é levado ao site do veículo, que tem a sua própria política de privacidade.</p>
+
+  <h2>7. Compartilhamento</h2>
+  <p>Não vendemos nem compartilhamos dados com terceiros além do Google AdMob, descrito acima. Os totais agregados do ranking são públicos dentro do app.</p>
+
+  <h2>8. Crianças</h2>
+  <p>O app não é direcionado a menores de 13 anos e não coleta intencionalmente dados de crianças.</p>
+
+  <h2>9. Seus direitos</h2>
+  <p>Como não guardamos dados que identifiquem você, normalmente não conseguimos localizar "os seus" registros. Mesmo assim, você pode exercer os direitos previstos no art. 18 da LGPD (confirmação, acesso, correção, eliminação, informação sobre compartilhamento e revogação do consentimento) escrevendo para o contato abaixo. Para apagar os dados do seu aparelho, basta limpar os dados do app ou desinstalá-lo.</p>
+
+  <h2>10. Alterações</h2>
+  <p>Esta política pode ser atualizada. A data no topo indica a versão vigente; mudanças relevantes serão avisadas no app.</p>
+
+  <h2>11. Contato</h2>
+  <p>Dúvidas ou pedidos: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+
+  <p class="meta"><a href="/torcedor/termos">Termos de Uso</a></p>
+</body>
+</html>

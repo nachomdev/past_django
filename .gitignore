@@ -11,6 +11,8 @@ my_env/
 
 # Django / Bases de datos
 db.sqlite3
+# Datos generados en local (cache y squads.json de torcedor)
+/var/
 /media/
 
 # Archivos de entorno

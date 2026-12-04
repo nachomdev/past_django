@@ -1,0 +1,19 @@
+# Desafio do Torcedor: actualiza squads.json desde Wikidata. Lo dispara torcedor-squads.timer.
+# Instalar (en el servidor, como root):
+#   cp deploy/systemd/torcedor-squads.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now torcedor-squads.timer
+# Correr a mano y ver el log:  systemctl start torcedor-squads.service; journalctl -u torcedor-squads -n 60
+[Unit]
+Description=Desafio do Torcedor: update_squads (Wikidata -> squads.json)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=comaneci
+Group=www-data
+WorkingDirectory=/var/www/past_django
+Environment=PYTHONIOENCODING=utf-8
+ExecStart=/var/www/past_django/venv/bin/python manage.py update_squads
+TimeoutStartSec=15min
+Nice=10

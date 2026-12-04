@@ -41,6 +41,17 @@ Features and where their data lives:
 
 JSON POST endpoints are `@csrf_exempt` and parse `request.body` with `json.loads`; follow that pattern for new endpoints called from `fetch`.
 
+### Desafio do Torcedor (`torcedor` app)
+
+Minimal backend for an Android app for Brasileirão fans (applicationId `ar.com.basurero.torcedor`); the app must keep working if this backend is down. Everything lives under `/torcedor/` except `/app-ads.txt` (root). Settings are in the `TORCEDOR` dict, `TORCEDOR_DATA_DIR` and a named `torcedor` cache (file-based, shared by the gunicorn workers; the `default` cache is untouched).
+
+- `GET /torcedor/config.json`: served from the versioned file `torcedor/config/torcedor.json` (clubs with slug/name/QID/colors/Google News query, feature flags, `min_app_version`, games, ranking `min_plays`, AdMob pub id). Keys starting with `_` are not served. Edit the file, not the DB.
+- `POST /torcedor/api/result` `{install_id, date, game, club, solved, attempts}`: stores only `sha256("torcedor:" + install_id)` in `ResultSubmission` (unique per install/date/game, purged after 14 days by `update_squads`), accepts dates within ±1 day of today in `America/Sao_Paulo`, rate-limited per IP (`CF-Connecting-IP`, then `X-Forwarded-For`) and per install, and increments `DailyClubStat` with `F()`. `attempts_sum` counts solved plays only (average = attempts_sum / solved).
+- `GET /torcedor/api/ranking?date=&game=`: per club plays, `solved_pct`, `avg_attempts`, hiding clubs under `min_plays`; cached 5 min.
+- `/torcedor/privacidade`, `/torcedor/termos`: pt-BR legal pages (standalone templates).
+- `manage.py update_squads`: builds `squads.json` from pt.wikipedia "Elenco atual" templates (`torcedor/ptwiki.py`: article title from the club QID's ptwiki sitelink, then the inline `{{Elenco atual de futebol}}`, the club's own `{{Elenco ...}}` templates, or a template search validated by the club article title; picks valid size > freshest "Última atualização" > biggest) and enriches players via Wikidata (birth date, nationality, photo, sitelinks). `torcedor/squads.py` has the sanity check (18–45 players, ≤30% drop vs previous; a failing club keeps its previous data), the merge and the atomic write (tmp + `os.replace`). Production writes to `STATIC_ROOT/torcedor/squads.json` (nginx serves `/static/torcedor/squads.json`); locally `var/torcedor/` (gitignored), served by `/torcedor/squads.json`. Scheduled weekly by `deploy/systemd/torcedor-squads.{service,timer}` (not installed automatically).
+- Tests: `python manage.py test torcedor` (network calls are mocked).
+
 Some views (`index_past`, `pastest`, `juan`, `azar`) are not routed and reference templates that no longer exist. `pastapp/refactor_wordle.py` is a one-off script that extracted the Wordle CSS/JS out of old templates; it is not part of the app.
 
 ## Deployment notes
