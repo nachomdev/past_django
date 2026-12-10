@@ -47,6 +47,23 @@ class BaseTest(TestCase):
 
 
 class ConfigAndPagesTests(BaseTest):
+    def test_legends_json(self):
+        r = self.client.get('/torcedor/legends.json')
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('public', r['Cache-Control'])
+        clubs = r.json()['clubs']
+        slugs = {c['slug'] for c in self.client.get('/torcedor/config.json').json()['clubs']}
+        self.assertTrue(set(clubs) <= slugs, set(clubs) - slugs)
+        for slug, club in clubs.items():
+            names = [p['name'] for p in club['players']]
+            self.assertTrue(9 <= len(names) <= 11, slug)
+            self.assertEqual(len(names), len(set(names)), f'{slug} repite nombres')
+
+    def test_fixed_club_exists(self):
+        data = self.client.get('/torcedor/config.json').json()
+        if data.get('fixed_club'):
+            self.assertIn(data['fixed_club'], {c['slug'] for c in data['clubs']})
+
     def test_config_json(self):
         r = self.client.get('/torcedor/config.json')
         self.assertEqual(r.status_code, 200)

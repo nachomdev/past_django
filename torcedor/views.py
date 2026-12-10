@@ -62,6 +62,18 @@ def squads_json(request):
     return response
 
 
+@require_GET
+def legends_json(request):
+    """Ídolos históricos por club para el treino livre de Time Ideal (torcedor/config/legends.json).
+
+    Cada lista va del nivel 1 al último: la app la usa en ese orden. Se puede editar y deployar
+    sin sacar una versión nueva de la app.
+    """
+    response = JsonResponse(conf.load_legends(), json_dumps_params={'ensure_ascii': False})
+    response['Cache-Control'] = 'public, max-age=3600'
+    return response
+
+
 @csrf_exempt
 @require_POST
 def api_result(request):

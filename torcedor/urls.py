@@ -7,6 +7,7 @@ from . import views
 urlpatterns = [
     path('config.json', views.config_json, name='torcedor_config'),
     path('squads.json', views.squads_json, name='torcedor_squads'),
+    path('legends.json', views.legends_json, name='torcedor_legends'),
     path('api/result', views.api_result, name='torcedor_result'),
     path('api/ranking', views.api_ranking, name='torcedor_ranking'),
     path('privacidade', views.privacidade, name='torcedor_privacidade'),

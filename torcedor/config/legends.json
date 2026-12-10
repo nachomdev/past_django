@@ -1,0 +1,716 @@
+{
+ "schema": 1,
+ "clubs": {
+  "athletico-pr": {
+   "players": [
+    {
+     "name": "Paulo Rink"
+    },
+    {
+     "name": "Adriano Gabiru"
+    },
+    {
+     "name": "Jádson"
+    },
+    {
+     "name": "Dagoberto"
+    },
+    {
+     "name": "Nikão"
+    },
+    {
+     "name": "Thiago Heleno"
+    },
+    {
+     "name": "Weverton"
+    },
+    {
+     "name": "Washington"
+    },
+    {
+     "name": "Kléberson"
+    },
+    {
+     "name": "Alex Mineiro"
+    },
+    {
+     "name": "Sicupira"
+    }
+   ]
+  },
+  "atletico-mg": {
+   "players": [
+    {
+     "name": "Luizinho"
+    },
+    {
+     "name": "Guará"
+    },
+    {
+     "name": "Marques"
+    },
+    {
+     "name": "Dadá",
+     "full_name": "Dadá Maravilha"
+    },
+    {
+     "name": "Éder",
+     "full_name": "Éder Aleixo"
+    },
+    {
+     "name": "João Leite"
+    },
+    {
+     "name": "Toninho Cerezo"
+    },
+    {
+     "name": "Ronaldinho"
+    },
+    {
+     "name": "Victor"
+    },
+    {
+     "name": "Hulk"
+    },
+    {
+     "name": "Reinaldo"
+    }
+   ]
+  },
+  "bahia": {
+   "players": [
+    {
+     "name": "Raudinei"
+    },
+    {
+     "name": "Uéslei"
+    },
+    {
+     "name": "Paulo Rodrigues"
+    },
+    {
+     "name": "Douglas"
+    },
+    {
+     "name": "Osni"
+    },
+    {
+     "name": "Beijoca"
+    },
+    {
+     "name": "Nonato"
+    },
+    {
+     "name": "Zé Carlos"
+    },
+    {
+     "name": "Marcelo Ramos"
+    },
+    {
+     "name": "Charles"
+    },
+    {
+     "name": "Bobô"
+    }
+   ]
+  },
+  "botafogo": {
+   "players": [
+    {
+     "name": "Amarildo"
+    },
+    {
+     "name": "Jefferson"
+    },
+    {
+     "name": "Loco Abreu"
+    },
+    {
+     "name": "Heleno",
+     "full_name": "Heleno de Freitas"
+    },
+    {
+     "name": "Túlio",
+     "full_name": "Túlio Maravilha"
+    },
+    {
+     "name": "Gérson"
+    },
+    {
+     "name": "Zagallo"
+    },
+    {
+     "name": "Didi"
+    },
+    {
+     "name": "Jairzinho"
+    },
+    {
+     "name": "Nilton Santos"
+    },
+    {
+     "name": "Garrincha"
+    }
+   ]
+  },
+  "bragantino": {
+   "players": [
+    {
+     "name": "Lucas Evangelista"
+    },
+    {
+     "name": "Eduardo Sasha"
+    },
+    {
+     "name": "Ytalo"
+    },
+    {
+     "name": "Helinho"
+    },
+    {
+     "name": "Cleiton"
+    },
+    {
+     "name": "Léo Ortiz"
+    },
+    {
+     "name": "Artur"
+    },
+    {
+     "name": "Claudinho"
+    },
+    {
+     "name": "Gil Baiano"
+    },
+    {
+     "name": "Mazinho Oliveira"
+    },
+    {
+     "name": "Mauro Silva"
+    }
+   ]
+  },
+  "chapecoense": {
+   "players": [
+    {
+     "name": "Josimar"
+    },
+    {
+     "name": "Tiaguinho"
+    },
+    {
+     "name": "Gil"
+    },
+    {
+     "name": "Ananias"
+    },
+    {
+     "name": "Kempes"
+    },
+    {
+     "name": "Alan Ruschel"
+    },
+    {
+     "name": "Follmann"
+    },
+    {
+     "name": "Neto"
+    },
+    {
+     "name": "Bruno Rangel"
+    },
+    {
+     "name": "Cleber Santana"
+    },
+    {
+     "name": "Danilo"
+    }
+   ]
+  },
+  "corinthians": {
+   "players": [
+    {
+     "name": "Zé Maria"
+    },
+    {
+     "name": "Biro-Biro"
+    },
+    {
+     "name": "Wladimir"
+    },
+    {
+     "name": "Casagrande"
+    },
+    {
+     "name": "Basílio"
+    },
+    {
+     "name": "Ronaldo",
+     "full_name": "Ronaldo Giovanelli"
+    },
+    {
+     "name": "Neto"
+    },
+    {
+     "name": "Rivellino"
+    },
+    {
+     "name": "Cássio"
+    },
+    {
+     "name": "Marcelinho",
+     "full_name": "Marcelinho Carioca"
+    },
+    {
+     "name": "Sócrates"
+    }
+   ]
+  },
+  "coritiba": {
+   "players": [
+    {
+     "name": "Pedro Ken"
+    },
+    {
+     "name": "Rafinha"
+    },
+    {
+     "name": "Keirrison"
+    },
+    {
+     "name": "Marcos Aurélio"
+    },
+    {
+     "name": "Tcheco"
+    },
+    {
+     "name": "Pachequinho"
+    },
+    {
+     "name": "Lela"
+    },
+    {
+     "name": "Rafael",
+     "full_name": "Rafael Cammarota"
+    },
+    {
+     "name": "Jairo"
+    },
+    {
+     "name": "Krüger",
+     "full_name": "Dirceu Krüger"
+    },
+    {
+     "name": "Alex"
+    }
+   ]
+  },
+  "cruzeiro": {
+   "players": [
+    {
+     "name": "Palhinha"
+    },
+    {
+     "name": "Joãozinho"
+    },
+    {
+     "name": "Sorín"
+    },
+    {
+     "name": "Nelinho"
+    },
+    {
+     "name": "Raul",
+     "full_name": "Raul Plassmann"
+    },
+    {
+     "name": "Piazza"
+    },
+    {
+     "name": "Alex"
+    },
+    {
+     "name": "Ronaldo"
+    },
+    {
+     "name": "Fábio"
+    },
+    {
+     "name": "Dirceu Lopes"
+    },
+    {
+     "name": "Tostão"
+    }
+   ]
+  },
+  "flamengo": {
+   "players": [
+    {
+     "name": "Rondinelli"
+    },
+    {
+     "name": "Andrade"
+    },
+    {
+     "name": "Adílio"
+    },
+    {
+     "name": "Leandro"
+    },
+    {
+     "name": "Petković"
+    },
+    {
+     "name": "Romário"
+    },
+    {
+     "name": "Arrascaeta"
+    },
+    {
+     "name": "Gabigol",
+     "full_name": "Gabriel Barbosa"
+    },
+    {
+     "name": "Dida"
+    },
+    {
+     "name": "Júnior"
+    },
+    {
+     "name": "Zico"
+    }
+   ]
+  },
+  "fluminense": {
+   "players": [
+    {
+     "name": "Telê Santana"
+    },
+    {
+     "name": "Romerito"
+    },
+    {
+     "name": "Washington"
+    },
+    {
+     "name": "Assis"
+    },
+    {
+     "name": "Thiago Silva"
+    },
+    {
+     "name": "Germán Cano"
+    },
+    {
+     "name": "Conca"
+    },
+    {
+     "name": "Rivellino"
+    },
+    {
+     "name": "Castilho"
+    },
+    {
+     "name": "Waldo"
+    },
+    {
+     "name": "Fred"
+    }
+   ]
+  },
+  "gremio": {
+   "players": [
+    {
+     "name": "Everaldo"
+    },
+    {
+     "name": "Tarciso"
+    },
+    {
+     "name": "Valdo"
+    },
+    {
+     "name": "Danrlei"
+    },
+    {
+     "name": "Kannemann"
+    },
+    {
+     "name": "Paulo Nunes"
+    },
+    {
+     "name": "Jardel"
+    },
+    {
+     "name": "Luan"
+    },
+    {
+     "name": "Geromel"
+    },
+    {
+     "name": "Hugo De León"
+    },
+    {
+     "name": "Renato Gaúcho"
+    }
+   ]
+  },
+  "internacional": {
+   "players": [
+    {
+     "name": "Carpegiani"
+    },
+    {
+     "name": "Clemer"
+    },
+    {
+     "name": "Rafael Sobis"
+    },
+    {
+     "name": "Iarley"
+    },
+    {
+     "name": "Tesourinha"
+    },
+    {
+     "name": "Taffarel"
+    },
+    {
+     "name": "Valdomiro"
+    },
+    {
+     "name": "Figueroa"
+    },
+    {
+     "name": "D'Alessandro"
+    },
+    {
+     "name": "Fernandão"
+    },
+    {
+     "name": "Falcão"
+    }
+   ]
+  },
+  "palmeiras": {
+   "players": [
+    {
+     "name": "Leivinha"
+    },
+    {
+     "name": "César Maluco"
+    },
+    {
+     "name": "Djalma Santos"
+    },
+    {
+     "name": "Leão"
+    },
+    {
+     "name": "Edmundo"
+    },
+    {
+     "name": "Evair"
+    },
+    {
+     "name": "Alex"
+    },
+    {
+     "name": "Raphael Veiga"
+    },
+    {
+     "name": "Dudu"
+    },
+    {
+     "name": "Marcos"
+    },
+    {
+     "name": "Ademir da Guia"
+    }
+   ]
+  },
+  "remo": {
+   "players": [
+    {
+     "name": "Marcelo Fernandes"
+    },
+    {
+     "name": "Alex Dias"
+    },
+    {
+     "name": "Rony"
+    },
+    {
+     "name": "Cuca"
+    },
+    {
+     "name": "Eduardo Ramos"
+    },
+    {
+     "name": "Lecheva"
+    },
+    {
+     "name": "Giovanni"
+    },
+    {
+     "name": "Bira"
+    },
+    {
+     "name": "Alcino"
+    }
+   ]
+  },
+  "santos": {
+   "players": [
+    {
+     "name": "Mengálvio"
+    },
+    {
+     "name": "Gilmar"
+    },
+    {
+     "name": "Clodoaldo"
+    },
+    {
+     "name": "Diego"
+    },
+    {
+     "name": "Zito"
+    },
+    {
+     "name": "Giovanni"
+    },
+    {
+     "name": "Coutinho"
+    },
+    {
+     "name": "Pepe"
+    },
+    {
+     "name": "Robinho"
+    },
+    {
+     "name": "Neymar"
+    },
+    {
+     "name": "Pelé"
+    }
+   ]
+  },
+  "sao-paulo": {
+   "players": [
+    {
+     "name": "Careca"
+    },
+    {
+     "name": "Müller"
+    },
+    {
+     "name": "Serginho",
+     "full_name": "Serginho Chulapa"
+    },
+    {
+     "name": "Pedro Rocha"
+    },
+    {
+     "name": "Leônidas",
+     "full_name": "Leônidas da Silva"
+    },
+    {
+     "name": "Kaká"
+    },
+    {
+     "name": "Cafu"
+    },
+    {
+     "name": "Lugano"
+    },
+    {
+     "name": "Luís Fabiano"
+    },
+    {
+     "name": "Raí"
+    },
+    {
+     "name": "Rogério Ceni"
+    }
+   ]
+  },
+  "vasco": {
+   "players": [
+    {
+     "name": "Danilo Alvim"
+    },
+    {
+     "name": "Bellini"
+    },
+    {
+     "name": "Vavá"
+    },
+    {
+     "name": "Mauro Galvão"
+    },
+    {
+     "name": "Barbosa"
+    },
+    {
+     "name": "Felipe"
+    },
+    {
+     "name": "Ademir",
+     "full_name": "Ademir de Menezes"
+    },
+    {
+     "name": "Edmundo"
+    },
+    {
+     "name": "Juninho",
+     "full_name": "Juninho Pernambucano"
+    },
+    {
+     "name": "Romário"
+    },
+    {
+     "name": "Roberto Dinamite"
+    }
+   ]
+  },
+  "vitoria": {
+   "players": [
+    {
+     "name": "Neto Baiano"
+    },
+    {
+     "name": "André Catimba"
+    },
+    {
+     "name": "Mário Sérgio"
+    },
+    {
+     "name": "Alex Alves"
+    },
+    {
+     "name": "Vampeta"
+    },
+    {
+     "name": "Ramon Menezes"
+    },
+    {
+     "name": "Petković"
+    },
+    {
+     "name": "Dida"
+    },
+    {
+     "name": "Hulk"
+    },
+    {
+     "name": "David Luiz"
+    },
+    {
+     "name": "Bebeto"
+    }
+   ]
+  }
+ }
+}

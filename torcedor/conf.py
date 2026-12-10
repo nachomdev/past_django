@@ -25,6 +25,20 @@ def load_config():
     return _config_cache['data']
 
 
+_legends_cache = {'mtime': None, 'data': None}
+
+
+def load_legends():
+    """Lee torcedor/config/legends.json (junto a torcedor.json); se relee solo si cambió."""
+    path = setting('CONFIG_FILE').parent / 'legends.json'
+    mtime = path.stat().st_mtime
+    if _legends_cache['mtime'] != mtime:
+        with open(path, encoding='utf-8') as f:
+            _legends_cache['data'] = json.load(f)
+        _legends_cache['mtime'] = mtime
+    return _legends_cache['data']
+
+
 def public_config():
     """La config tal como la ve la app: sin las claves internas que empiezan con '_'."""
     return {k: v for k, v in load_config().items() if not k.startswith('_')}
