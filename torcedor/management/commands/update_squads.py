@@ -14,7 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from torcedor import conf, ptwiki, squads
-from torcedor.models import ResultSubmission
+from torcedor.models import BestScore, ResultSubmission
 
 logger = logging.getLogger('torcedor')
 
@@ -80,6 +80,8 @@ class Command(BaseCommand):
         deleted, _ = ResultSubmission.objects.filter(created_at__lt=cutoff).delete()
         if deleted:
             self.stdout.write(f'purgados {deleted} envíos viejos de la dedupe')
+        cutoff = timezone.now() - datetime.timedelta(days=conf.setting('RECORD_RETENTION_DAYS'))
+        BestScore.objects.filter(updated_at__lt=cutoff).delete()
 
     def fetch_club(self, club, titles, ua):
         title = titles.get(club['qid'])

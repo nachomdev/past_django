@@ -10,10 +10,11 @@ from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from torcedor import conf, ptwiki, squads, timeideal
 from torcedor.views import install_hash
-from torcedor.models import DailyClubStat, ResultSubmission
+from torcedor.models import BestScore, DailyClubStat, ResultSubmission
 
 TODAY = datetime.date(2026, 12, 4)
 REAL_TODAY_SP = conf.today_sp  # antes de que BaseTest lo reemplace
@@ -56,7 +57,7 @@ class ConfigAndPagesTests(BaseTest):
         self.assertTrue(set(clubs) <= slugs, set(clubs) - slugs)
         for slug, club in clubs.items():
             names = [p['name'] for p in club['players']]
-            self.assertTrue(9 <= len(names) <= 11, slug)
+            self.assertTrue(9 <= len(names) <= timeideal.MAX_LEVEL, slug)
             self.assertEqual(len(names), len(set(names)), f'{slug} repite nombres')
 
     def test_fixed_club_exists(self):
@@ -222,9 +223,9 @@ class RankingTests(BaseTest):
 
 
 
-def play_daily(date_iso, max_moves, pattern='LDRD'):
+def play_daily(date_iso, max_moves, pattern='LDRD', mode='DAILY'):
     """Mismo jugador automático que MergeEngineTest.play en la app."""
-    g = timeideal.Game('DAILY', date_iso)
+    g = timeideal.Game(mode, date_iso)
     history = ''
     i = 0
     while not g.over and g.moves < max_moves:
@@ -247,7 +248,7 @@ class TimeIdealReplayTests(TestCase):
         self.assertEqual(timeideal.replay_daily('2026-12-09', history).score, 7064)
 
     def test_rejects_impossible_histories(self):
-        for bad in ('', 'X', 'LDRU' * 6000, None, 12):
+        for bad in ('', 'X', 'LDRU' * 20000, None, 12):
             with self.assertRaises(ValueError):
                 timeideal.replay_daily('2026-12-09', bad)
         # Una jugada que no mueve nada la app no la registra: si aparece, la historia es falsa.
@@ -263,6 +264,60 @@ class TimeIdealReplayTests(TestCase):
         a = timeideal.Game('DAILY', '2026-12-09').cells
         b = timeideal.Game('DAILY', '2026-12-10').cells
         self.assertNotEqual(a, b)
+
+
+class MaxLevelTests(TestCase):
+    def test_65536_is_reachable(self):
+        """Partida completa hasta la Lenda (nivel 16 = 65.536), encontrada por un buscador automático."""
+        history = (Path(__file__).parent / 'testdata' / 'lenda_65536.txt').read_text().strip()
+        result = timeideal.replay('FREE', 'lenda-1', history)
+        self.assertEqual((result.best_level, result.score, result.moves), (16, 971244, 29817))
+        with self.assertRaises(ValueError):
+            timeideal.replay('FREE', 'lenda-2', history)
+
+    def test_max_level_does_not_merge(self):
+        g = timeideal.Game('FREE', 'x')
+        g.cells = [timeideal.MAX_LEVEL] * 2 + [0] * 14
+        self.assertTrue(g.move('R'))
+        self.assertEqual(g.cells[2:4], [timeideal.MAX_LEVEL] * 2)
+
+
+class RecordsTests(BaseTest):
+    SEED = '0b8c1f9e-0000-4000-8000-000000000001'
+
+    def post_record(self, history, install='install-00000001', seed=SEED, club='flamengo', score=None):
+        data = {'install_id': install, 'club': club, 'seed': seed, 'history': history, 'score': score, 'app_version': 2}
+        return self.client.post('/torcedor/api/record', json.dumps(data), content_type='application/json',
+                                HTTP_CF_CONNECTING_IP='203.0.113.9')
+
+    def test_keeps_only_the_best_recomputed_score(self):
+        g1, h1 = play_daily(self.SEED, 40, mode='FREE')
+        g2, h2 = play_daily(self.SEED, 90, mode='FREE')
+        self.assertEqual(self.post_record(h1, score=999_999).json(), {'status': 'ok', 'score': g1.score})
+        self.assertEqual(self.post_record(h2).json(), {'status': 'ok', 'score': g2.score})
+        self.assertEqual(self.post_record(h1).json(), {'status': 'kept', 'score': g2.score})
+        best = BestScore.objects.get()
+        self.assertEqual((best.score, best.level, best.club), (g2.score, g2.best_level, 'flamengo'))
+        self.assertNotIn('install-00000001', best.install_hash)
+
+    def test_invalid(self):
+        _, h = play_daily(self.SEED, 40, mode='FREE')
+        for bad in (dict(history='LXR'), dict(history=None), dict(history=h, seed='x'), dict(history=h, seed=None),
+                    dict(history=h, club='nao-existe'), dict(history=h, club=[]), dict(history=h, install='x')):
+            self.assertEqual(self.post_record(**bad).status_code, 400, bad)
+        self.assertFalse(BestScore.objects.exists())
+
+    def test_ranking_and_my_position(self):
+        for n, score in enumerate([100, 900, 500]):
+            BestScore.objects.create(install_hash=install_hash(f'install-{n:08d}'), club='flamengo', score=score,
+                                     level=5, updated_at=timezone.now())
+        r = self.client.get('/torcedor/api/records')
+        self.assertIn('public', r['Cache-Control'])
+        self.assertEqual(r.json(), {'players': 3, 'top': [{'club': 'flamengo', 'score': s, 'level': 5} for s in (900, 500, 100)]})
+        r = self.client.get('/torcedor/api/records', HTTP_X_INSTALL_ID='install-00000002')
+        self.assertEqual(r['Cache-Control'], 'private, no-store')
+        self.assertEqual(r.json()['me'], {'rank': 2, 'of': 3, 'score': 500, 'level': 5, 'club': 'flamengo'})
+        self.assertNotIn('me', self.client.get('/torcedor/api/records').json())
 
 
 class TimeIdealApiTests(BaseTest):

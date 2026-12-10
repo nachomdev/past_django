@@ -13,19 +13,22 @@ from django.db.models import F
 from django.db.models.functions import Greatest
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from . import conf, timeideal
-from .models import DailyClubStat, ResultSubmission
+from .models import BestScore, DailyClubStat, ResultSubmission
 
 logger = logging.getLogger('torcedor')
 
 INSTALL_ID_RE = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
+SEED_RE = re.compile(r'^[A-Za-z0-9-]{8,64}$')
 TIME_IDEAL = 'time-ideal'
 TOP_SIZE = 50
+RECORDS_CACHE_KEY = 'ranking:records'
 CONTACT_EMAIL = 'astunino@gmail.com'
-LEGAL_UPDATED = '4 de dezembro de 2026'
+LEGAL_UPDATED = '10 de dezembro de 2026'
 
 
 def error(message, status=400):
@@ -74,28 +77,37 @@ def legends_json(request):
     return response
 
 
-@csrf_exempt
-@require_POST
-def api_result(request):
+def read_submission(request):
+    """Lo común a los POST de la app: rate limits, JSON e install_id. Devuelve (data, hash, None) o
+    (None, None, respuesta de error)."""
     ip_limit, ip_window = conf.setting('RATE_LIMIT_IP')
     if conf.rate_limited(f'ip:{conf.client_ip(request)}', ip_limit, ip_window):
-        return error('rate limit', 429)
+        return None, None, error('rate limit', 429)
 
     try:
         data = json.loads(request.body)
     except (ValueError, UnicodeDecodeError):
-        return error('JSON inválido')
+        return None, None, error('JSON inválido')
     if not isinstance(data, dict):
-        return error('JSON inválido')
+        return None, None, error('JSON inválido')
 
     install_id = data.get('install_id')
     if not isinstance(install_id, str) or not INSTALL_ID_RE.match(install_id):
-        return error('install_id inválido')
+        return None, None, error('install_id inválido')
     ihash = install_hash(install_id)
 
     inst_limit, inst_window = conf.setting('RATE_LIMIT_INSTALL')
     if conf.rate_limited(f'install:{ihash}', inst_limit, inst_window):
-        return error('rate limit', 429)
+        return None, None, error('rate limit', 429)
+    return data, ihash, None
+
+
+@csrf_exempt
+@require_POST
+def api_result(request):
+    data, ihash, failed = read_submission(request)
+    if failed:
+        return failed
 
     game = conf.games_by_id().get(data.get('game'))
     if game is None:
@@ -154,6 +166,62 @@ def save_time_ideal(data, ihash, day, club):
     except IntegrityError:
         return JsonResponse({'status': 'duplicate'})
     return JsonResponse({'status': 'ok', 'score': result.score})
+
+
+@csrf_exempt
+@require_POST
+def api_record(request):
+    """Récord del juego libre para el ranking general: repite la partida desde su seed y guarda el
+    puntaje solo si supera el de esa instalación."""
+    data, ihash, failed = read_submission(request)
+    if failed:
+        return failed
+    club = data.get('club')
+    if not isinstance(club, str) or club not in conf.clubs_by_slug():
+        return error('club inválido')
+    seed = data.get('seed')
+    if not isinstance(seed, str) or not SEED_RE.match(seed):
+        return error('seed inválido')
+    try:
+        result = timeideal.replay('FREE', seed, data.get('history'))
+    except ValueError as e:
+        return error(str(e))
+    if data.get('score') != result.score:
+        logger.warning('record: puntaje informado %r != recalculado %s', data.get('score'), result.score)
+
+    now = timezone.now()
+    values = {'club': club, 'score': result.score, 'level': result.best_level, 'updated_at': now}
+    record, created = BestScore.objects.get_or_create(install_hash=ihash, defaults=values)
+    if not created and not BestScore.objects.filter(pk=record.pk, score__lt=result.score).update(**values):
+        BestScore.objects.filter(pk=record.pk).update(updated_at=now)
+        return JsonResponse({'status': 'kept', 'score': record.score})
+    conf.cache().delete(RECORDS_CACHE_KEY)
+    return JsonResponse({'status': 'ok', 'score': result.score})
+
+
+@require_GET
+def api_records(request):
+    """Ranking general (de todos los tiempos): mejores puntajes, anónimos. Con el header
+    X-Install-Id agrega "me" y no se cachea."""
+    payload = conf.cache().get(RECORDS_CACHE_KEY)
+    if payload is None:
+        top = BestScore.objects.order_by('-score', 'updated_at', 'pk').values('club', 'score', 'level')[:TOP_SIZE]
+        payload = {'top': list(top), 'players': BestScore.objects.count()}
+        conf.cache().set(RECORDS_CACHE_KEY, payload, conf.setting('RANKING_CACHE_SECONDS'))
+    install_id = request.headers.get('X-Install-Id', '')
+    if INSTALL_ID_RE.match(install_id):
+        mine = BestScore.objects.filter(install_hash=install_hash(install_id)).first()
+        if mine:
+            ahead = BestScore.objects.filter(score__gt=mine.score).count()
+            ahead += BestScore.objects.filter(score=mine.score, updated_at__lt=mine.updated_at).count()
+            payload = {**payload, 'me': {'rank': ahead + 1, 'of': BestScore.objects.count(),
+                                         'score': mine.score, 'level': mine.level, 'club': mine.club}}
+    response = JsonResponse(payload)
+    if install_id:
+        response['Cache-Control'] = 'private, no-store'
+    else:
+        response['Cache-Control'] = f"public, max-age={conf.setting('RANKING_CACHE_SECONDS')}"
+    return response
 
 
 @require_GET

@@ -185,5 +185,6 @@ TORCEDOR = {
     'RATE_LIMIT_INSTALL': (20, 3600),
     'RANKING_CACHE_SECONDS': 300,
     'SUBMISSION_RETENTION_DAYS': 14,
+    'RECORD_RETENTION_DAYS': 365,
 }
 LOGGING['loggers']['torcedor'] = {'handlers': ['console'], 'level': 'INFO', 'propagate': False}

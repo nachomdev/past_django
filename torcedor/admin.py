@@ -1,6 +1,13 @@
 from django.contrib import admin
 
-from .models import DailyClubStat
+from .models import BestScore, DailyClubStat
+
+
+@admin.register(BestScore)
+class BestScoreAdmin(admin.ModelAdmin):
+    list_display = ('club', 'score', 'level', 'updated_at')
+    list_filter = ('club',)
+    ordering = ('-score',)
 
 
 @admin.register(DailyClubStat)

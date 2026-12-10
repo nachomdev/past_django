@@ -19,6 +19,20 @@ class ResultSubmission(models.Model):
         indexes = [models.Index(fields=['created_at']), models.Index(fields=['date', 'game', 'score'])]
 
 
+class BestScore(models.Model):
+    """Ranking general: el mejor puntaje de cada instalación en el juego libre (recalculado en el
+    servidor). Igual que ResultSubmission, guarda solo el hash del install_id. Se purga si no se
+    actualiza en TORCEDOR['RECORD_RETENTION_DAYS']."""
+    install_hash = models.CharField(max_length=64, unique=True)
+    club = models.CharField(max_length=40)
+    score = models.PositiveIntegerField(db_index=True)
+    level = models.PositiveSmallIntegerField()
+    updated_at = models.DateTimeField(db_index=True)
+
+    def __str__(self):
+        return f'{self.club}: {self.score} (nivel {self.level})'
+
+
 class DailyClubStat(models.Model):
     """Agregado por día, juego y club. Quem é?: attempts_sum suma los intentos de las partidas
     resueltas (promedio = attempts_sum / solved). Time Ideal: score_sum y best_score."""

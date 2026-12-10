@@ -10,6 +10,8 @@ urlpatterns = [
     path('legends.json', views.legends_json, name='torcedor_legends'),
     path('api/result', views.api_result, name='torcedor_result'),
     path('api/ranking', views.api_ranking, name='torcedor_ranking'),
+    path('api/record', views.api_record, name='torcedor_record'),
+    path('api/records', views.api_records, name='torcedor_records'),
     path('privacidade', views.privacidade, name='torcedor_privacidade'),
     path('termos', views.termos, name='torcedor_termos'),
 ]

@@ -11,8 +11,9 @@ from dataclasses import dataclass
 
 SIZE = 4
 CELLS = SIZE * SIZE
-MAX_LEVEL = 11
-MAX_HISTORY = 20000
+MAX_LEVEL = 16  # 2^16 = 65.536
+# Llegar al nivel 16 lleva unas 30.000 jugadas; el margen es para seguir jugando después.
+MAX_HISTORY = 70000
 
 MASK = (1 << 64) - 1
 GOLDEN_GAMMA = 0x9E3779B97F4A7C15  # = -0x61c8864680b583eb en complemento a dos
@@ -131,9 +132,14 @@ class Game:
 
 def replay_daily(date_iso, history):
     """Repite el desafío del día. ValueError si la historia no es una partida posible."""
+    return replay('DAILY', date_iso, history)
+
+
+def replay(mode, seed_key, history):
+    """Repite una partida desde su seed. ValueError si la historia no es una partida posible."""
     if not isinstance(history, str) or not 0 < len(history) <= MAX_HISTORY or set(history) - set('UDLR'):
         raise ValueError('history inválida')
-    game = Game('DAILY', date_iso)
+    game = Game(mode, seed_key)
     for n, d in enumerate(history):
         if not game.move(d):
             raise ValueError(f'jugada {n + 1} inválida')

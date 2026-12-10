@@ -345,40 +345,22 @@
   },
   "flamengo": {
    "players": [
-    {
-     "name": "Rondinelli"
-    },
-    {
-     "name": "Andrade"
-    },
-    {
-     "name": "Adílio"
-    },
-    {
-     "name": "Leandro"
-    },
-    {
-     "name": "Petković"
-    },
-    {
-     "name": "Romário"
-    },
-    {
-     "name": "Arrascaeta"
-    },
-    {
-     "name": "Gabigol",
-     "full_name": "Gabriel Barbosa"
-    },
-    {
-     "name": "Dida"
-    },
-    {
-     "name": "Júnior"
-    },
-    {
-     "name": "Zico"
-    }
+    {"name": "Rondinelli"},
+    {"name": "Carlinhos"},
+    {"name": "Nunes"},
+    {"name": "Andrade"},
+    {"name": "Adílio"},
+    {"name": "Bebeto"},
+    {"name": "Leandro"},
+    {"name": "Petković"},
+    {"name": "Romário"},
+    {"name": "Bruno Henrique"},
+    {"name": "Arrascaeta"},
+    {"name": "Gabigol", "full_name": "Gabriel Barbosa"},
+    {"name": "Zizinho"},
+    {"name": "Dida"},
+    {"name": "Júnior"},
+    {"name": "Zico"}
    ]
   },
   "fluminense": {
