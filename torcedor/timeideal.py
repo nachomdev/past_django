@@ -11,9 +11,12 @@ from dataclasses import dataclass
 
 SIZE = 4
 CELLS = SIZE * SIZE
-MAX_LEVEL = 16  # 2^16 = 65.536
-# Llegar al nivel 16 lleva unas 30.000 jugadas; el margen es para seguir jugando después.
-MAX_HISTORY = 70000
+# 2^17 = 131.072, la ficha más alta que entra en 4x4: no hay tope en la práctica. La Lenda es el nivel
+# 14 (16.384); del 15 al 17 la app sigue mostrando la Lenda con otro color.
+MAX_LEVEL = 17
+LENDA_LEVEL = 14
+# Llenar el tablero hasta el máximo teórico lleva unas 120.000 jugadas.
+MAX_HISTORY = 125000
 
 MASK = (1 << 64) - 1
 GOLDEN_GAMMA = 0x9E3779B97F4A7C15  # = -0x61c8864680b583eb en complemento a dos

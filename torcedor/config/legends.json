@@ -346,15 +346,13 @@
   "flamengo": {
    "players": [
     {"name": "Rondinelli"},
-    {"name": "Carlinhos"},
     {"name": "Nunes"},
     {"name": "Andrade"},
     {"name": "Adílio"},
-    {"name": "Bebeto"},
     {"name": "Leandro"},
     {"name": "Petković"},
     {"name": "Romário"},
-    {"name": "Bruno Henrique"},
+    {"name": "B. Henrique", "full_name": "Bruno Henrique"},
     {"name": "Arrascaeta"},
     {"name": "Gabigol", "full_name": "Gabriel Barbosa"},
     {"name": "Zizinho"},

@@ -57,7 +57,7 @@ class ConfigAndPagesTests(BaseTest):
         self.assertTrue(set(clubs) <= slugs, set(clubs) - slugs)
         for slug, club in clubs.items():
             names = [p['name'] for p in club['players']]
-            self.assertTrue(9 <= len(names) <= timeideal.MAX_LEVEL, slug)
+            self.assertTrue(9 <= len(names) <= timeideal.LENDA_LEVEL, slug)
             self.assertEqual(len(names), len(set(names)), f'{slug} repite nombres')
 
     def test_fixed_club_exists(self):
@@ -248,7 +248,7 @@ class TimeIdealReplayTests(TestCase):
         self.assertEqual(timeideal.replay_daily('2026-12-09', history).score, 7064)
 
     def test_rejects_impossible_histories(self):
-        for bad in ('', 'X', 'LDRU' * 20000, None, 12):
+        for bad in ('', 'X', 'LDRU' * 40000, None, 12):
             with self.assertRaises(ValueError):
                 timeideal.replay_daily('2026-12-09', bad)
         # Una jugada que no mueve nada la app no la registra: si aparece, la historia es falsa.
@@ -267,8 +267,8 @@ class TimeIdealReplayTests(TestCase):
 
 
 class MaxLevelTests(TestCase):
-    def test_65536_is_reachable(self):
-        """Partida completa hasta la Lenda (nivel 16 = 65.536), encontrada por un buscador automático."""
+    def test_keeps_going_after_lenda(self):
+        """Partida que pasa la Lenda (nivel 14) y llega a 65.536, encontrada por un buscador automático."""
         history = (Path(__file__).parent / 'testdata' / 'lenda_65536.txt').read_text().strip()
         result = timeideal.replay('FREE', 'lenda-1', history)
         self.assertEqual((result.best_level, result.score, result.moves), (16, 971244, 29817))
