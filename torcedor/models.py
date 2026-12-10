@@ -7,24 +7,29 @@ class ResultSubmission(models.Model):
     install_hash = models.CharField(max_length=64)
     date = models.DateField()
     game = models.CharField(max_length=32)
+    # Solo Time Ideal: club y puntaje (recalculado en el servidor), para el top del día y la posición propia.
+    club = models.CharField(max_length=40, blank=True, default='')
+    score = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=['install_hash', 'date', 'game'], name='torcedor_unique_submission'),
         ]
-        indexes = [models.Index(fields=['created_at'])]
+        indexes = [models.Index(fields=['created_at']), models.Index(fields=['date', 'game', 'score'])]
 
 
 class DailyClubStat(models.Model):
-    """Agregado por día, juego y club. attempts_sum suma los intentos de las partidas resueltas
-    (promedio = attempts_sum / solved)."""
+    """Agregado por día, juego y club. Quem é?: attempts_sum suma los intentos de las partidas
+    resueltas (promedio = attempts_sum / solved). Time Ideal: score_sum y best_score."""
     date = models.DateField()
     game = models.CharField(max_length=32)
     club = models.CharField(max_length=40)
     plays = models.PositiveIntegerField(default=0)
     solved = models.PositiveIntegerField(default=0)
     attempts_sum = models.PositiveIntegerField(default=0)
+    score_sum = models.BigIntegerField(default=0)
+    best_score = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints = [

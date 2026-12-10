@@ -9,7 +9,8 @@
     "ranking": true
   },
   "games": [
-    {"id": "quem-e", "max_attempts": 6}
+    {"id": "quem-e", "max_attempts": 6},
+    {"id": "time-ideal"}
   ],
   "ranking": {
     "min_plays": 10

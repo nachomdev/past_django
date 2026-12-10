@@ -10,17 +10,20 @@ import re
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import F
+from django.db.models.functions import Greatest
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from . import conf
+from . import conf, timeideal
 from .models import DailyClubStat, ResultSubmission
 
 logger = logging.getLogger('torcedor')
 
 INSTALL_ID_RE = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
+TIME_IDEAL = 'time-ideal'
+TOP_SIZE = 50
 CONTACT_EMAIL = 'astunino@gmail.com'
 LEGAL_UPDATED = '4 de dezembro de 2026'
 
@@ -88,17 +91,20 @@ def api_result(request):
     club = data.get('club')
     if club not in conf.clubs_by_slug():
         return error('club inválido')
+    day = parse_date(data.get('date'))
+    if day is None:
+        return error('date inválida')
+    if abs((day - conf.today_sp()).days) > 1:
+        return error('date fuera de rango')
+    if game['id'] == TIME_IDEAL:
+        return save_time_ideal(data, ihash, day, club)
+
     solved = data.get('solved')
     if not isinstance(solved, bool):
         return error('solved inválido')
     attempts = data.get('attempts')
     if isinstance(attempts, bool) or not isinstance(attempts, int) or not 1 <= attempts <= game['max_attempts']:
         return error('attempts inválido')
-    day = parse_date(data.get('date'))
-    if day is None:
-        return error('date inválida')
-    if abs((day - conf.today_sp()).days) > 1:
-        return error('date fuera de rango')
 
     try:
         with transaction.atomic():
@@ -112,6 +118,30 @@ def api_result(request):
     except IntegrityError:
         return JsonResponse({'status': 'duplicate'})
     return JsonResponse({'status': 'ok'})
+
+
+def save_time_ideal(data, ihash, day, club):
+    """Desafío del día de Time Ideal: el puntaje sale de repetir la partida, no del que manda la app."""
+    try:
+        result = timeideal.replay_daily(day.isoformat(), data.get('history'))
+    except ValueError as e:
+        return error(str(e))
+    claimed = data.get('score')
+    if claimed != result.score:
+        logger.warning('time-ideal: puntaje informado %r != recalculado %s (%s)', claimed, result.score, day)
+    try:
+        with transaction.atomic():
+            ResultSubmission.objects.create(install_hash=ihash, date=day, game=TIME_IDEAL, club=club,
+                                            score=result.score)
+            stat, _ = DailyClubStat.objects.get_or_create(date=day, game=TIME_IDEAL, club=club)
+            DailyClubStat.objects.filter(pk=stat.pk).update(
+                plays=F('plays') + 1,
+                score_sum=F('score_sum') + result.score,
+                best_score=Greatest(F('best_score'), result.score),
+            )
+    except IntegrityError:
+        return JsonResponse({'status': 'duplicate'})
+    return JsonResponse({'status': 'ok', 'score': result.score})
 
 
 @require_GET
@@ -132,12 +162,37 @@ def api_ranking(request):
     if payload is None:
         payload = build_ranking(day, game_id)
         conf.cache().set(key, payload, conf.setting('RANKING_CACHE_SECONDS'))
+    # La posición propia (header X-Install-Id) no se cachea: es por instalación.
+    install_id = request.headers.get('X-Install-Id', '')
+    me = None
+    if game_id == TIME_IDEAL and INSTALL_ID_RE.match(install_id):
+        me = my_rank(day, install_hash(install_id))
+    if me is not None:
+        payload = {**payload, 'me': me}
     response = JsonResponse(payload, json_dumps_params={'ensure_ascii': False})
-    response['Cache-Control'] = f"public, max-age={conf.setting('RANKING_CACHE_SECONDS')}"
+    if install_id:
+        response['Cache-Control'] = 'private, no-store'
+    else:
+        response['Cache-Control'] = f"public, max-age={conf.setting('RANKING_CACHE_SECONDS')}"
     return response
 
 
+def my_rank(day, ihash):
+    mine = ResultSubmission.objects.filter(install_hash=ihash, date=day, game=TIME_IDEAL, score__isnull=False).first()
+    if mine is None:
+        return None
+    today = ResultSubmission.objects.filter(date=day, game=TIME_IDEAL, score__isnull=False)
+    return {
+        'rank': today.filter(score__gt=mine.score).count() + 1,
+        'of': today.count(),
+        'score': mine.score,
+        'club': mine.club,
+    }
+
+
 def build_ranking(day, game_id):
+    if game_id == TIME_IDEAL:
+        return build_score_ranking(day)
     min_plays = conf.load_config()['ranking']['min_plays']
     clubs = conf.clubs_by_slug()
     rows = []
@@ -153,6 +208,33 @@ def build_ranking(day, game_id):
         })
     rows.sort(key=lambda r: (-r['solved_pct'], r['avg_attempts'] if r['avg_attempts'] is not None else 99, -r['plays']))
     return {'date': day.isoformat(), 'game': game_id, 'min_plays': min_plays, 'clubs': rows}
+
+
+def build_score_ranking(day):
+    """Torcidas por promedio de puntos (con mínimo de partidas) y top individual anónimo (club + puntaje)."""
+    min_plays = conf.load_config()['ranking']['min_plays']
+    clubs = conf.clubs_by_slug()
+    rows = []
+    for s in DailyClubStat.objects.filter(date=day, game=TIME_IDEAL, plays__gte=min_plays):
+        if s.club not in clubs:
+            continue
+        rows.append({
+            'club': s.club,
+            'name': clubs[s.club]['name'],
+            'plays': s.plays,
+            'avg_score': round(s.score_sum / s.plays, 1),
+            'best_score': s.best_score,
+        })
+    rows.sort(key=lambda r: (-r['avg_score'], -r['plays']))
+    top = [
+        {'club': club, 'score': score}
+        for club, score in ResultSubmission.objects
+        .filter(date=day, game=TIME_IDEAL, score__isnull=False)
+        .order_by('-score', 'created_at', 'pk')
+        .values_list('club', 'score')[:TOP_SIZE]
+        if club in clubs
+    ]
+    return {'date': day.isoformat(), 'game': TIME_IDEAL, 'min_plays': min_plays, 'clubs': rows, 'top': top}
 
 
 def legal_context():

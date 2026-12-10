@@ -11,7 +11,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
-from torcedor import conf, ptwiki, squads
+from torcedor import conf, ptwiki, squads, timeideal
+from torcedor.views import install_hash
 from torcedor.models import DailyClubStat, ResultSubmission
 
 TODAY = datetime.date(2026, 12, 4)
@@ -202,6 +203,122 @@ class RankingTests(BaseTest):
         self.assertEqual(self.client.get('/torcedor/api/ranking?date=ayer').status_code, 400)
         self.assertEqual(self.client.get('/torcedor/api/ranking?date=2027-01-01').status_code, 400)
 
+
+
+def play_daily(date_iso, max_moves, pattern='LDRD'):
+    """Mismo jugador automático que MergeEngineTest.play en la app."""
+    g = timeideal.Game('DAILY', date_iso)
+    history = ''
+    i = 0
+    while not g.over and g.moves < max_moves:
+        for d in [pattern[(i + k) % len(pattern)] for k in range(len(pattern))] + list('UDLR'):
+            if g.move(d):
+                history += d
+                break
+        else:
+            break
+        i += 1
+    return g, history
+
+
+class TimeIdealReplayTests(TestCase):
+    def test_matches_app_engine(self):
+        # Vector compartido con MergeEngineTest.matchesBackendReplay (app Android).
+        g, history = play_daily('2026-12-09', 10_000)
+        self.assertEqual((g.score, g.moves, g.over), (7064, 488, True))
+        self.assertTrue(history.startswith('LDRDLDRLLDRD'))
+        self.assertEqual(timeideal.replay_daily('2026-12-09', history).score, 7064)
+
+    def test_rejects_impossible_histories(self):
+        for bad in ('', 'X', 'LDRU' * 6000, None, 12):
+            with self.assertRaises(ValueError):
+                timeideal.replay_daily('2026-12-09', bad)
+        # Una jugada que no mueve nada la app no la registra: si aparece, la historia es falsa.
+        for d in 'UDLR':
+            if not timeideal.Game('DAILY', '2026-12-09').move(d):
+                with self.assertRaises(ValueError):
+                    timeideal.replay_daily('2026-12-09', d)
+        _, history = play_daily('2026-12-09', 10_000)
+        with self.assertRaises(ValueError):  # jugadas después del fin de la partida
+            timeideal.replay_daily('2026-12-09', history + 'L')
+
+    def test_daily_seed_differs_by_date(self):
+        a = timeideal.Game('DAILY', '2026-12-09').cells
+        b = timeideal.Game('DAILY', '2026-12-10').cells
+        self.assertNotEqual(a, b)
+
+
+class TimeIdealApiTests(BaseTest):
+    def post_score(self, history, club='flamengo', install='a1b2c3d4-0000-4000-8000-000000000001', score=None, **extra):
+        data = {'install_id': install, 'date': TODAY.isoformat(), 'game': 'time-ideal', 'club': club,
+                'history': history, 'score': score, 'app_version': 3, **extra}
+        return self.client.post('/torcedor/api/result', json.dumps(data), content_type='application/json',
+                                HTTP_CF_CONNECTING_IP='203.0.113.9')
+
+    def test_score_is_recomputed(self):
+        g, history = play_daily(TODAY.isoformat(), 60)
+        r = self.post_score(history, score=999_999)  # mentir no sirve
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'status': 'ok', 'score': g.score})
+        sub = ResultSubmission.objects.get(game='time-ideal')
+        self.assertEqual((sub.club, sub.score), ('flamengo', g.score))
+        stat = DailyClubStat.objects.get(game='time-ideal', club='flamengo')
+        self.assertEqual((stat.plays, stat.score_sum, stat.best_score), (1, g.score, g.score))
+        self.assertEqual(self.post_score(history).json(), {'status': 'duplicate'})
+
+    def test_best_score_and_sum(self):
+        g1, h1 = play_daily(TODAY.isoformat(), 30)
+        g2, h2 = play_daily(TODAY.isoformat(), 80)
+        self.post_score(h2, install='install-0000002')
+        self.post_score(h1, install='install-0000001')
+        stat = DailyClubStat.objects.get(game='time-ideal', club='flamengo')
+        self.assertEqual((stat.plays, stat.score_sum, stat.best_score), (2, g1.score + g2.score, g2.score))
+
+    def test_invalid(self):
+        self.assertEqual(self.post_score('LXR').status_code, 400)
+        self.assertEqual(self.post_score('').status_code, 400)
+        _, history = play_daily(TODAY.isoformat(), 20)
+        # Una partida de otro día no coincide con el seed de hoy (casi seguro falla en alguna jugada).
+        _, other = play_daily((TODAY - datetime.timedelta(days=5)).isoformat(), 400)
+        self.assertEqual(self.post_score(other).status_code, 400)
+        self.assertEqual(self.post_score(history, club='nao-existe').status_code, 400)
+        self.assertEqual(self.post_score(history, date='2026-11-01').status_code, 400)
+        self.assertFalse(ResultSubmission.objects.exists())
+
+    def sub(self, n, club, score):
+        ResultSubmission.objects.create(install_hash=install_hash(f'install-{n:08d}'), date=TODAY, game='time-ideal',
+                                        club=club, score=score)
+
+    def test_ranking_clubs_and_top(self):
+        DailyClubStat.objects.create(date=TODAY, game='time-ideal', club='flamengo', plays=20, score_sum=20_000, best_score=4000)
+        DailyClubStat.objects.create(date=TODAY, game='time-ideal', club='palmeiras', plays=10, score_sum=15_000, best_score=3000)
+        DailyClubStat.objects.create(date=TODAY, game='time-ideal', club='santos', plays=9, score_sum=90_000, best_score=9000)
+        DailyClubStat.objects.create(date=TODAY, game='quem-e', club='remo', plays=50, solved=50)
+        for n, (club, score) in enumerate([('flamengo', 500), ('santos', 9000), ('palmeiras', 3000), ('flamengo', 4000)]):
+            self.sub(n, club, score)
+        r = self.client.get('/torcedor/api/ranking?game=time-ideal')
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('public', r['Cache-Control'])
+        data = r.json()
+        self.assertEqual([c['club'] for c in data['clubs']], ['palmeiras', 'flamengo'])  # santos: < min_plays
+        self.assertEqual(data['clubs'][0], {'club': 'palmeiras', 'name': 'Palmeiras', 'plays': 10,
+                                            'avg_score': 1500.0, 'best_score': 3000})
+        self.assertEqual(data['top'], [{'club': 'santos', 'score': 9000}, {'club': 'flamengo', 'score': 4000},
+                                       {'club': 'palmeiras', 'score': 3000}, {'club': 'flamengo', 'score': 500}])
+        self.assertNotIn('me', data)
+
+    def test_my_rank_is_private(self):
+        for n, score in enumerate([100, 900, 500, 700]):
+            self.sub(n, 'flamengo', score)
+        r = self.client.get('/torcedor/api/ranking?game=time-ideal', HTTP_X_INSTALL_ID='install-00000002')
+        self.assertEqual(r['Cache-Control'], 'private, no-store')
+        self.assertEqual(r.json()['me'], {'rank': 3, 'of': 4, 'score': 500, 'club': 'flamengo'})
+        # Sin partida hoy: sin "me", pero tampoco cacheable en público.
+        r = self.client.get('/torcedor/api/ranking?game=time-ideal', HTTP_X_INSTALL_ID='install-99999999')
+        self.assertNotIn('me', r.json())
+        self.assertEqual(r['Cache-Control'], 'private, no-store')
+        # El cacheado compartido no se contamina con el "me" de nadie.
+        self.assertNotIn('me', self.client.get('/torcedor/api/ranking?game=time-ideal').json())
 
 def player(i):
     return {'name': f'Jogador {i}', 'full_name': None, 'qid': f'Q{i}', 'number': i, 'position': 'goleiro',
