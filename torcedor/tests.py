@@ -12,9 +12,9 @@ from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from torcedor import conf, ptwiki, squads, timeideal
+from torcedor import conf, legends, ptwiki, squads, timeideal
 from torcedor.views import install_hash
-from torcedor.models import BestScore, DailyClubStat, ResultSubmission
+from torcedor.models import BestScore, DailyClubStat, LegendClub, ResultSubmission
 
 TODAY = datetime.date(2026, 12, 4)
 REAL_TODAY_SP = conf.today_sp  # antes de que BaseTest lo reemplace
@@ -59,6 +59,48 @@ class ConfigAndPagesTests(BaseTest):
             names = [p['name'] for p in club['players']]
             self.assertTrue(9 <= len(names) <= timeideal.LENDA_LEVEL, slug)
             self.assertEqual(len(names), len(set(names)), f'{slug} repite nombres')
+
+    def test_legends_come_from_admin(self):
+        """La migración carga Flamengo y Gimnasia tal cual estaban en los archivos, con sus etiquetas."""
+        file_players = legends.load_file('lenda')['clubs']['flamengo']['players']
+        flamengo = self.client.get('/torcedor/legends.json').json()['clubs']['flamengo']
+        self.assertEqual(flamengo['players'], file_players)
+        self.assertEqual(flamengo['name'], 'Flamengo')
+        self.assertEqual(flamengo['titles'], legends.APPS['lenda'][1])
+        self.assertNotIn('titles', self.client.get('/torcedor/legends.json').json()['clubs']['vasco'])
+
+        r = self.client.get('/torcedor/gimnasia/legends.json')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(list(r.json()['clubs']), ['gimnasia-lp'])
+        gelp = r.json()['clubs']['gimnasia-lp']
+        self.assertEqual(gelp['players'], legends.load_file('gimnasia')['clubs']['gimnasia-lp']['players'])
+        self.assertEqual(gelp['titles'][-1], 'Leyenda')
+
+    def test_admin_edit_changes_payload(self):
+        from django.contrib.auth.models import User
+        User.objects.create_superuser('admin', 'admin@example.com', 'x')
+        self.client.force_login(User.objects.get(username='admin'))
+        club = LegendClub.objects.get(app='lenda', slug='flamengo')
+        levels = list(club.levels.order_by('level'))
+        data = {'app': 'lenda', 'slug': 'flamengo', 'name': 'Flamengo',
+                'levels-TOTAL_FORMS': '14', 'levels-INITIAL_FORMS': '14',
+                'levels-MIN_NUM_FORMS': '0', 'levels-MAX_NUM_FORMS': '14'}
+        for i, lv in enumerate(levels):
+            data |= {f'levels-{i}-id': lv.id, f'levels-{i}-club': club.id, f'levels-{i}-level': lv.level,
+                     f'levels-{i}-name': lv.name, f'levels-{i}-full_name': lv.full_name,
+                     f'levels-{i}-title': lv.title}
+        data['levels-0-name'] = 'Adriano'
+        data['levels-0-title'] = 'Garoto'
+        url = f'/admin/torcedor/legendclub/{club.id}/change/'
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        flamengo = self.client.get('/torcedor/legends.json').json()['clubs']['flamengo']
+        self.assertEqual(flamengo['players'][0], {'name': 'Adriano'})
+        self.assertEqual(flamengo['titles'][0], 'Garoto')
+
+        data['levels-13-DELETE'] = 'on'  # sin la Lenda
+        r = self.client.post(url, data)
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'un jugador por nivel')
 
     def test_fixed_club_exists(self):
         data = self.client.get('/torcedor/config.json').json()

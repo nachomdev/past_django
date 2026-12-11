@@ -33,6 +33,42 @@ class BestScore(models.Model):
         return f'{self.club}: {self.score} (nivel {self.level})'
 
 
+class LegendClub(models.Model):
+    """Lista de leyendas de un club para una de las apps (ver torcedor/legends.py)."""
+    APP_CHOICES = [('lenda', 'Flamengo - Lenda'), ('gimnasia', 'Gimnasia - Leyenda')]
+    app = models.CharField('app', max_length=20, choices=APP_CHOICES, default='lenda')
+    slug = models.SlugField('club (slug)', max_length=40)
+    name = models.CharField('nombre', max_length=80)
+
+    class Meta:
+        verbose_name = 'leyendas de un club'
+        verbose_name_plural = 'leyendas por club'
+        ordering = ['app', 'slug']
+        constraints = [models.UniqueConstraint(fields=['app', 'slug'], name='torcedor_unique_legend_club')]
+
+    def __str__(self):
+        return f'{self.name} ({self.get_app_display()})'
+
+
+class LegendLevel(models.Model):
+    """Un nivel del juego: jugador que aparece en la ficha y su etiqueta. El 14 es la Lenda secreta."""
+    club = models.ForeignKey(LegendClub, on_delete=models.CASCADE, related_name='levels')
+    level = models.PositiveSmallIntegerField('nivel')
+    name = models.CharField('jugador', max_length=40, help_text='Como entra en la ficha (corto).')
+    full_name = models.CharField('nombre completo', max_length=80, blank=True)
+    title = models.CharField('etiqueta', max_length=20)
+    cap = models.BooleanField('gorra', default=False, help_text='Se lo dibuja con gorra en vez de camiseta (un DT).')
+
+    class Meta:
+        verbose_name = 'nivel'
+        verbose_name_plural = 'niveles'
+        ordering = ['level']
+        constraints = [models.UniqueConstraint(fields=['club', 'level'], name='torcedor_unique_legend_level')]
+
+    def __str__(self):
+        return f'{self.level}. {self.name} ({self.title})'
+
+
 class DailyClubStat(models.Model):
     """Agregado por día, juego y club. Quem é?: attempts_sum suma los intentos de las partidas
     resueltas (promedio = attempts_sum / solved). Time Ideal: score_sum y best_score."""

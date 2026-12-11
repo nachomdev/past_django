@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from . import conf, timeideal
+from . import conf, legends, timeideal
 from .models import BestScore, DailyClubStat, ResultSubmission
 
 logger = logging.getLogger('torcedor')
@@ -69,11 +69,21 @@ def squads_json(request):
 def legends_json(request):
     """Ídolos históricos por club para el treino livre de Time Ideal (torcedor/config/legends.json).
 
-    Cada lista va del nivel 1 al último: la app la usa en ese orden. Se puede editar y deployar
-    sin sacar una versión nueva de la app.
+    Jugador y etiqueta de cada nivel, del 1 a la Lenda. Se editan en el admin (LegendClub) sin sacar
+    una versión nueva de la app; sin nada cargado, sale de torcedor/config/legends.json.
     """
-    response = JsonResponse(conf.load_legends(), json_dumps_params={'ensure_ascii': False})
-    response['Cache-Control'] = 'public, max-age=3600'
+    return legends_response('lenda')
+
+
+@require_GET
+def legends_gimnasia_json(request):
+    """Lo mismo para la app "Gimnasia - Leyenda"."""
+    return legends_response('gimnasia')
+
+
+def legends_response(app):
+    response = JsonResponse(legends.payload(app), json_dumps_params={'ensure_ascii': False})
+    response['Cache-Control'] = 'public, max-age=300'
     return response
 
 

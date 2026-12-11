@@ -1,0 +1,23 @@
+{
+ "schema": 1,
+ "clubs": {
+  "gimnasia-lp": {
+   "players": [
+    {"name": "Melluso"},
+    {"name": "Miramón"},
+    {"name": "Lobos"},
+    {"name": "Licht"},
+    {"name": "Rinaudo"},
+    {"name": "Gustavo BS"},
+    {"name": "Naón"},
+    {"name": "Sanguinetti"},
+    {"name": "San Esteban"},
+    {"name": "Noce"},
+    {"name": "Maradona", "cap": true},
+    {"name": "Troglio"},
+    {"name": "Guillermo BS"},
+    {"name": "Griguol", "cap": true}
+   ]
+  }
+ }
+}
