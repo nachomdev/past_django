@@ -17,6 +17,8 @@ db.sqlite3
 
 # Archivos de entorno
 .env
+# Clave secreta de Django de cada máquina (ver settings.py)
+.secret_key
 *.log
 
 id_ed25519*

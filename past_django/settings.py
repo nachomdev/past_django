@@ -20,11 +20,35 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-son7918u6#v99#nu8k+p32$jm)f)*&h5b^(6ue5ia5&(sg1g_('
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+
+def _secret_key():
+    """La clave nunca va en el repo (es público). Sale de DJANGO_SECRET_KEY o de un archivo fuera de
+    git (DJANGO_SECRET_KEY_FILE, por defecto .secret_key junto a manage.py); si el archivo no existe,
+    se lo crea con una clave nueva, así cada máquina tiene la suya sin configurar nada."""
+    if os.environ.get('DJANGO_SECRET_KEY'):
+        return os.environ['DJANGO_SECRET_KEY']
+    path = Path(os.environ.get('DJANGO_SECRET_KEY_FILE') or BASE_DIR / '.secret_key')
+    try:
+        # O_EXCL: si dos procesos arrancan juntos, uno solo la escribe y el otro lee esa misma.
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        pass
+    else:
+        import secrets
+        with os.fdopen(fd, 'w') as f:
+            f.write(secrets.token_urlsafe(50))
+    key = path.read_text().strip()
+    if len(key) < 32:
+        raise RuntimeError(f'{path}: la clave secreta está vacía o es demasiado corta')
+    return key
+
+
+SECRET_KEY = _secret_key()
+
+# Apagado salvo que se lo prenda a propósito (DJANGO_DEBUG=1, solo en la máquina de desarrollo):
+# prendido muestra las URLs del sitio y el detalle de los errores a cualquiera.
+DEBUG = os.environ.get('DJANGO_DEBUG') == '1'
 
 ALLOWED_HOSTS = ['127.0.0.1','74.208.153.135','basurero.com.ar','www.basurero.com.ar']
 # Detrás de Cloudflare + nginx el HTTPS termina antes de Django, que ve los pedidos como http:
